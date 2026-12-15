@@ -1,184 +1,176 @@
-# DataMind AI
+# DataMind
 
-Posez vos questions à votre base PostgreSQL **en anglais** (le français est aussi compris), sans écrire de SQL. L'interface et les réponses sont en anglais.
-DataMind AI comprend la question, lit le schéma, génère une requête SQL, l'exécute directement (sans étape de validation, écriture autorisée), contrôle la qualité des données, puis répond avec une explication simple, un graphique interactif et un tableau exportable.
+**Chat with your PostgreSQL database in plain English — no SQL required.**
 
-![Flux](https://img.shields.io/badge/LangGraph-multi--agents-4f46e5) ![Python](https://img.shields.io/badge/Python-3.11%2B-blue) ![Angular](https://img.shields.io/badge/Angular-21-red)
+DataMind turns a natural-language question into a SQL query, runs it, checks the data for problems, and answers with a short explanation, an interactive chart and a table. A built-in table editor lets you add, edit and delete rows from the browser.
+
+> 🇫🇷 Version française : [README.fr.md](README.fr.md)
+
+| Chat with a chart | Single-value answer |
+|---|---|
+| ![Top customers bar chart](docs/screenshots/bar-chart.png) | ![Single value answer](docs/screenshots/single-value.png) |
+
+![Chat conversation](docs/screenshots/chat.png)
 
 ---
 
-## Démarrage rapide (Docker)
+## Features
 
-Prérequis : Docker Desktop (ou Docker Engine + Compose v2).
+- **Natural-language questions** (English, French also understood) → SQL → answer, chart and table.
+- **Multi-agent pipeline** orchestrated by [LangGraph](https://langchain-ai.github.io/langgraph/).
+- **Local AI by default** via [Ollama](https://ollama.com) — free, no API key, your data stays on your machine. Claude (Anthropic API) is supported as an alternative.
+- **Data-quality checks** before answering: negative values, duplicates, missing months, outliers, empty results. For important issues the agent **pauses and asks you** (A / B / C), then resumes and remembers your choice for the conversation.
+- **Automatic charts**: line, bar, pie, single-value indicator or table, chosen from the shape of the result (Plotly).
+- **Table editor**: browse, search, add, edit and delete rows graphically, with type-aware forms and foreign-key protection.
+- **Extras**: collapsible "Show SQL" panel, CSV export, live progress steps (SSE), schema browser, history with a "Clear history" button, responsive layout.
+- **Demo database**: e-commerce data with deliberate anomalies to try the checks.
+
+## How it works
+
+```
+Question ─► Schema Agent ─► clarification check ──(ambiguous)──► pause: ask the user ─┐
+                                   │                                                  │
+                                   ▼                                                  │
+                              SQL Agent ◄──(SQL error, max 3 tries)──┐ ◄──────────────┘
+                                   ▼                                  │
+                              Execution ──────────────────────────────┘
+                                   ▼
+                  Data-quality checks ──(blocking issue)──► pause: ask the user
+                                   ▼
+                  Analysis Agent ─► Visualization Agent ─► answer (text + chart + SQL)
+```
+
+| Agent | What it does | Technology |
+|---|---|---|
+| **Schema Agent** | Reads tables, columns, types and keys, plus a few sample values; cached. No AI. | SQLAlchemy `inspect` |
+| **SQL Agent** | Translates the question into one SQL statement (structured JSON output). | Ollama / Claude, Pydantic |
+| **Execution** | Runs the statement and returns a DataFrame; SQL errors go back to the SQL Agent. | SQLAlchemy, psycopg, Pandas |
+| **Analysis Agent** | Computes key figures and runs quality checks with plain rules; the LLM only rephrases the computed facts. | Pandas, sqlglot |
+| **Visualization Agent** | Picks the chart type with fixed rules, builds a Plotly JSON spec. No AI. | Plotly |
+
+Other pieces: **FastAPI** + **Pydantic v2** (API), **Angular 21** + **plotly.js** (UI), **Docker Compose** (one-command start).
+
+## Quick start (Docker)
+
+Requirements: Docker Desktop (or Docker Engine + Compose v2) and [Ollama](https://ollama.com) with a model.
 
 ```bash
-cp .env.example .env        # puis remplacez les deux mots de passe "change_me_…"
+ollama pull qwen2.5:7b          # local model used by default
+
+cp .env.example .env            # then replace the three "change_me_…" passwords
 docker compose up --build
 ```
 
 | Service | URL |
 |---|---|
-| Interface (Angular + nginx) | http://localhost:8080 |
-| API (FastAPI, doc interactive) | http://localhost:8000/docs |
-| PostgreSQL | localhost:5432 |
+| Web app | http://localhost:8080 |
+| API docs (Swagger) | http://localhost:8000/docs |
 
-Au premier démarrage, le backend crée automatiquement le schéma de démonstration, les données fictives et le rôle `datamind_readonly`. Les ports se changent dans `.env` (`FRONTEND_HOST_PORT`, `BACKEND_HOST_PORT`, `POSTGRES_HOST_PORT`).
+On first start the backend creates the demo schema, fake data and the PostgreSQL roles automatically. Host ports can be changed in `.env` (`FRONTEND_HOST_PORT`, `BACKEND_HOST_PORT`, `POSTGRES_HOST_PORT`).
 
-### Choisir le moteur d'IA
+### Choosing the AI
 
-| `LLM_PROVIDER` | Usage |
+Set `LLM_PROVIDER` in `.env`:
+
+| Value | Description |
 |---|---|
-| `ollama` (défaut) | LLM **local et gratuit** via [Ollama](https://ollama.com), sans clé API, les données restent sur la machine. Installez Ollama puis `ollama pull qwen2.5:7b` (`OLLAMA_MODEL` pour changer de modèle). En Docker, le backend joint Ollama sur l'hôte via `host.docker.internal`. Compter ~15–45 s par question selon la carte graphique ; moins précis que Claude sur les questions complexes. |
-| `mock` | Générateur heuristique hors-ligne : fonctionne sans IA, couvre les questions de démonstration et les tests. |
-| `anthropic` | Claude via le SDK officiel (`LLM_MODEL=claude-opus-5-5` par défaut, sorties structurées). Renseignez `ANTHROPIC_API_KEY` dans `.env`. En local hors Docker, `ant auth login` suffit. |
+| `ollama` (default) | Local model (`OLLAMA_MODEL`, default `qwen2.5:7b`). Free and private; expect ~15–45 s per question on a laptop GPU, and less accuracy than Claude on complex questions. From Docker, Ollama is reached on the host through `host.docker.internal`. |
+| `anthropic` | Claude via the official SDK (`LLM_MODEL=claude-opus-5-5`). Requires `ANTHROPIC_API_KEY`. |
+| `mock` | Offline heuristic generator for the demo questions and the tests. No AI needed. |
 
-Pour ajouter un autre fournisseur : implémenter `LLMProvider` dans `backend/app/services/llm.py` et l'enregistrer dans `get_llm()`.
+To add another provider, implement `LLMProvider` in `backend/app/services/llm.py` and register it in `get_llm()`.
 
----
+## Things to try
 
-## Questions de démonstration
+- `Who are my top 10 customers?` → bar chart
+- `How is revenue trending month by month this year?` → line chart (the empty month shows as a gap)
+- `What are the sales by category?` → the agent asks how to measure "sales" (revenue / quantity / orders)
+- `What is the total quantity sold per product?` → the agent finds 12 negative quantities and asks whether to exclude, include or inspect them
+- `How many orders were placed last month?` → single-value indicator
 
-1. « Quels sont les produits les plus vendus pendant les trois derniers mois ? » → barres + explication
-2. « Comment évolue le chiffre d'affaires mois par mois cette année ? » → courbe (le mois sans données est signalé et apparaît comme un trou)
-3. « Quelle est la répartition des ventes par catégorie ? » → l'agent demande d'abord si « ventes » = chiffre d'affaires, quantités ou commandes, puis barres
-4. « Qui sont mes 10 meilleurs clients ? » → barres + tableau
-5. « Quelle est la quantité totale vendue par produit l'année dernière ? » → l'agent détecte 12 quantités négatives et demande : (A) les exclure, (B) les inclure, (C) les voir en détail
+## Table editor
 
-Les choix de clarification sont mémorisés pour la conversation (bouton « Nouvelle conversation » pour repartir de zéro).
+Open a table in the **Database tables** panel and click **Browse & edit rows**. You get a paginated, searchable grid with **Add row**, edit (✎) and delete (🗑, with confirmation). Inputs adapt to the column type (number, date, yes/no, text); the primary key is assigned automatically; sensitive columns stay masked (`•••` keeps the stored value); deleting a row that other rows depend on is refused with a clear message.
 
----
+## Security — please read
 
-## Architecture
+DataMind runs the SQL written by the AI **as is**: there is **no validation step**, and writes are enabled by default.
 
-```
-Question ─► Schema Agent ─► contrôle d'ambiguïté ──(ambiguë)──► pause : question à l'utilisateur
-                                   │                                     │ réponse
-                                   ▼                                     ▼
-                              SQL Agent ◄──(erreur SQL, 3 essais max)──────────┐
-                                   ▼                                           │
-                    Exécution (rôle datamind_writer, timeout) ─────────────────┘
-                                   ▼
-                   Contrôles qualité ──(anomalie bloquante)──► pause : question à l'utilisateur
-                                   ▼
-                  Analysis Agent ─► Visualization Agent ─► réponse (texte + graphique + SQL)
-```
-
-- **Orchestration** : LangGraph (`backend/app/graph/workflow.py`), état typé (`models/state.py`), arêtes conditionnelles, `interrupt()` + checkpointer pour la pause/reprise.
-- **Schema Agent** : introspection SQLAlchemy (tables, types, PK/FK, exemples de valeurs), cache rafraîchissable, sélection des tables pertinentes si la base est grande.
-- **SQL Agent** : sortie structurée `{sql, explication_courte}`, prompts dans `backend/app/prompts/`.
-- **Validation Agent** : retiré du graphe à la demande — le SQL généré est exécuté tel quel. Le module `agents/validation_agent.py` (sqlglot) reste disponible et testé si on veut le rebrancher.
-- **Analysis Agent** : faits chiffrés calculés en Pandas (le LLM ne fait que les reformuler), contrôles de qualité, détection d'ambiguïtés.
-- **Visualization Agent** : barres, courbe, camembert (≤ 6 parts), indicateur, tableau ou « pas de graphique » ; spécification Plotly JSON avec libellés français.
-
-### Détection d'incohérences
-
-| Contrôle | Comportement |
-|---|---|
-| Valeurs négatives (quantité, prix, montant) dans le périmètre de la requête | **Pause** + choix A/B/C |
-| Ambiguïté (« ventes » sans mesure, plusieurs dates possibles) | **Pause** + choix |
-| Doublons suspects dans les tables interrogées | Avertissement (une fois par conversation) |
-| Trous dans une série mensuelle | Avertissement + trou visible sur la courbe |
-| Valeurs aberrantes (IQR × 3), NULL > 30 %, résultat vide ou tronqué | Avertissement |
-
-### Sécurité
-
-1. Exécution des requêtes générées avec le rôle `datamind_writer` (`ALLOW_WRITES=true`, défaut) : lecture, `INSERT/UPDATE/DELETE/TRUNCATE`, création de tables — **pas superutilisateur** (pas d'accès aux fichiers du serveur ni suppression des tables existantes, qui appartiennent à l'administrateur). Avec `ALLOW_WRITES=false`, l'exécution repasse sur le rôle `datamind_readonly` (`GRANT SELECT` uniquement).
-2. Les requêtes de contrôle (qualité des données, schéma) restent en lecture seule (`datamind_readonly`, transaction `READ ONLY`) ; `statement_timeout` de 15 s pour tous les rôles.
-3. Limite de lignes (`SQL_MAX_ROWS`) et aperçu limité envoyé au LLM (`LLM_PREVIEW_ROWS`).
-4. Aucun secret dans le dépôt : `.env` (ignoré par git) + `.env.example`.
-5. Anti-injection de prompt : données de la base délimitées, nettoyées et explicitement traitées comme des données.
-6. Journal d'audit (`datamind.audit`) : chaque requête générée, son statut de validation et sa durée.
-7. CORS restreint (`CORS_ORIGINS`) ; en Docker l'interface appelle l'API en même origine via nginx.
-8. Colonnes sensibles (`SENSITIVE_COLUMNS`, ex. `email,telephone`) : masquées dans le schéma et dans les résultats.
-
-> ⚠️ Sans Validation Agent et avec `ALLOW_WRITES=true`, toute instruction générée est exécutée et **validée immédiatement (COMMIT)** : une demande de modification ou de suppression agit réellement sur les données. Le prompt du SQL Agent lui demande de n'écrire que sur demande explicite. Le mode `mock` ne génère que des lectures.
-
----
+- `ALLOW_WRITES=true` (default): generated statements and the table editor use the `datamind_writer` role (read, insert, update, delete, create tables; **not** a superuser). A request such as "delete cancelled orders" really deletes data, and each statement is committed immediately.
+- `ALLOW_WRITES=false`: everything runs with `datamind_readonly` (`SELECT` only, read-only transactions) and the editor becomes read-only.
+- The AI is instructed to write only when you explicitly ask for a change, but a small local model can make mistakes. **Do not point DataMind at a database you cannot afford to modify.**
+- Always on: statement timeout (15 s), row limit (1,000), sensitive columns (`SENSITIVE_COLUMNS`, default `email,telephone`) masked in results and the editor, only a preview of the data sent to the AI, database content treated as data rather than instructions (prompt-injection hardening), audit log of every executed statement, CORS restricted to `CORS_ORIGINS`, no secrets in the repository (`.env` is git-ignored).
+- An optional SQL validator based on `sqlglot` exists in `backend/app/agents/validation_agent.py` (tested, currently not wired into the graph).
 
 ## API
 
-| Méthode | Route | Description |
+| Method | Route | Description |
 |---|---|---|
-| POST | `/api/ask` | `{question, conversation_id}` → réponse ou demande de clarification |
-| POST | `/api/clarify` | `{conversation_id, answer}` (lettre, libellé ou texte libre) → reprise |
-| POST | `/api/ask/stream`, `/api/clarify/stream` | Variante SSE : étapes de progression puis résultat |
-| GET | `/api/schema` | Tables et colonnes |
-| POST | `/api/schema/refresh` | Recharge le cache du schéma |
-| GET | `/api/history/{conversation_id}` | Historique de la conversation |
-| GET | `/api/health` | État du service et de la base |
-| GET | `/api/tables/{table}/rows` | Lignes d'une table (pagination `limit`/`offset`, `search`) |
-| POST | `/api/tables/{table}/rows` | Ajoute une ligne `{values: {...}}` |
-| PUT | `/api/tables/{table}/rows/{id}` | Modifie une ligne |
-| DELETE | `/api/tables/{table}/rows/{id}` | Supprime une ligne |
+| POST | `/api/ask` | `{question, conversation_id}` → answer or clarification request |
+| POST | `/api/clarify` | `{conversation_id, answer}` (letter, label or free text) → resumes |
+| POST | `/api/ask/stream`, `/api/clarify/stream` | Same as above with Server-Sent Events progress |
+| GET | `/api/schema` · POST `/api/schema/refresh` | Tables and columns · reload the schema cache |
+| GET / DELETE | `/api/history/{conversation_id}` | Read / clear a conversation |
+| GET / POST | `/api/tables/{table}/rows` | List (pagination, search) / insert rows |
+| PUT / DELETE | `/api/tables/{table}/rows/{id}` | Update / delete a row |
+| GET | `/api/health` | Service and database status |
 
-### Éditeur de tables
-
-Dans le panneau « Database tables », ouvrez une table puis **✎ Browse & edit rows** : tableau paginé avec recherche, boutons **Add row**, **✎** (modifier) et **🗑** (supprimer, avec confirmation). Les champs s'adaptent au type de colonne (nombre, date, oui/non, texte) ; l'identifiant est attribué automatiquement ; les colonnes sensibles restent masquées (laisser `•••` pour ne pas les changer). Une suppression refusée par une clé étrangère (ex. catégorie utilisée par des produits) affiche un message clair. Les écritures utilisent le rôle `datamind_writer` et sont désactivées si `ALLOW_WRITES=false`.
-
----
-
-## Développement local (sans Docker pour le code)
+## Local development
 
 ```bash
-# Base de données seule
-docker compose up -d db
+docker compose up -d db                              # database only
 
-# Backend
 cd backend
-python -m venv .venv && .venv/Scripts/activate      # Windows (Linux/macOS : source .venv/bin/activate)
+python -m venv .venv && source .venv/bin/activate    # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt
-python -m scripts.seed_demo_data                    # --reset pour régénérer les données
+python -m scripts.seed_demo_data                     # add --reset to regenerate the demo data
 uvicorn app.main:app --reload --port 8000
 
-# Frontend (autre terminal)
-cd frontend
+cd ../frontend                                       # another terminal
 npm install
-npm start                                           # http://localhost:4200, proxy /api → :8000 (API_URL pour changer)
+npm start                                            # http://localhost:4200, proxies /api to :8000 (API_URL to change)
 ```
 
-### Qualité et tests
+### Tests and quality
 
 ```bash
 cd backend
-pytest --cov=app            # 128 tests ; ceux marqués « base » s'exécutent si PostgreSQL de démo est joignable
+pytest --cov=app             # ~160 tests, ~94 % coverage; DB tests run when the demo PostgreSQL is reachable
 ruff check app scripts tests
 mypy app scripts
 
 cd ../frontend
-npx ng lint
-npx ng build
+npx ng lint && npx ng build
 ```
 
-Les tests couvrent : les requêtes dangereuses imposées par le cahier des charges (et une vingtaine d'autres), l'impossibilité d'écrire avec le rôle en lecture seule même sans validation, le timeout, les agents, le graphe (retries, pauses, reprises, mémorisation), l'API (format, SSE, CORS, erreurs sans trace technique) et les questions de démonstration de bout en bout sur la vraie base. Couverture backend : environ 95 %.
-
----
-
-## Structure
+## Project structure
 
 ```
 ├── backend/
 │   ├── app/
 │   │   ├── main.py, config.py
-│   │   ├── api/routes.py
-│   │   ├── agents/        schema, sql, validation, analysis, viz (+ formatting)
-│   │   ├── graph/workflow.py
-│   │   ├── db/connection.py
-│   │   ├── models/        state.py, schemas.py
-│   │   ├── prompts/       prompts des LLM (modifiables)
-│   │   └── services/llm.py
-│   ├── scripts/seed_demo_data.py
+│   │   ├── api/routes.py              # REST + SSE routes
+│   │   ├── agents/                    # schema, sql, analysis, viz (+ validation, formatting)
+│   │   ├── graph/workflow.py          # LangGraph workflow
+│   │   ├── db/connection.py           # read-only and writer engines
+│   │   ├── models/                    # shared state, API schemas
+│   │   ├── prompts/                   # LLM prompts (editable)
+│   │   └── services/                  # llm.py (providers), table_editor.py
+│   ├── scripts/seed_demo_data.py      # demo database and PostgreSQL roles
 │   └── tests/
-├── frontend/              application Angular (chat, Plotly, clarification, schéma, historique, CSV)
+├── frontend/                          # Angular app (chat, charts, table editor)
+├── docs/screenshots/
 ├── docker-compose.yml
 ├── .env.example
 └── README.md
 ```
 
-## Base de démonstration
+## Demo database
 
-`clients` (350), `categories` (8), `produits` (50), `commandes` (~4 500 sur 18 mois), `lignes_commande` (~9 500), `paiements`. Anomalies volontaires : 12 quantités négatives (il y a 13 à 15 mois), un mois sans aucune commande (il y a 7 mois), 6 commandes dupliquées, quelques villes manquantes.
+`clients` (350), `categories`, `produits` (50), `commandes` (~4,500 over 18 months), `lignes_commande` (~9,600), `paiements`. Table and column names are in French. Deliberate anomalies: 12 negative quantities, one month without any order, 6 duplicated orders, a few missing cities.
 
-## Limites connues (MVP)
+## Known limitations
 
-- Conversations et checkpoints LangGraph en mémoire : ils sont perdus au redémarrage du backend (un checkpointer PostgreSQL peut les remplacer).
-- Le mode `mock` ne comprend que les formulations courantes du schéma de démonstration ; utilisez `anthropic` pour des questions libres.
+- Conversations and LangGraph checkpoints are kept in memory and lost when the backend restarts (a PostgreSQL checkpointer could replace them).
+- The local model is slower and less accurate than Claude, and may occasionally ignore an instruction.
+- Mock mode only understands the demo questions.
