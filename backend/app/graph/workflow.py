@@ -15,7 +15,7 @@ from langgraph.types import Command, interrupt
 from app.agents import analysis_agent, viz_agent
 from app.agents.formatting import dataframe_to_records, records_to_dataframe
 from app.agents.schema_agent import SchemaCatalog, build_schema_context, schema_cache, select_relevant_tables
-from app.agents.sql_agent import run_sql_agent
+from app.agents.sql_agent import CHAT_REPLY, run_sql_agent, small_talk_reply
 from app.config import get_settings
 from app.db import connection
 from app.models.state import AgentState, ClarificationOption, PendingClarification
@@ -80,21 +80,30 @@ def build_workflow(deps: Dependencies | None = None, checkpointer: Any | None = 
 
     # -------------------------------------------------------------- SQL Agent
     def generate_sql(state: AgentState) -> dict[str, Any]:
-        request = SqlRequest(
-            question=state["question"], schema_context=state["schema_context"],
-            history=state.get("conversation_history", []), instructions=state.get("instructions", []),
-            feedback=state.get("feedback"), previous_sql=state.get("sql_query"),
-        )
-        try:
-            generation = run_sql_agent(request, deps.llm_factory())
-        except LLMError as error:
-            return {"error": str(error), "sql_query": None, "progress": _progress(state, "generate_sql")}
-        return {"sql_query": generation.sql, "sql_explanation": generation.explication_courte, "error": None,
-                "progress": _progress(state, "generate_sql")}
+        progress = _progress(state, "generate_sql")
+        reply = small_talk_reply(state["question"])
+        if reply is None:
+            request = SqlRequest(
+                question=state["question"], schema_context=state["schema_context"],
+                history=state.get("conversation_history", []), instructions=state.get("instructions", []),
+                feedback=state.get("feedback"), previous_sql=state.get("sql_query"),
+            )
+            try:
+                generation = run_sql_agent(request, deps.llm_factory())
+            except LLMError as error:
+                return {"error": str(error), "sql_query": None, "progress": progress}
+            if generation.sql.strip():
+                return {"sql_query": generation.sql, "sql_explanation": generation.explication_courte,
+                        "error": None, "progress": progress}
+            reply = generation.explication_courte or CHAT_REPLY
+        # Message sans rapport avec les données : réponse directe, aucune requête, aucun graphique.
+        return {"sql_query": None, "analysis_text": reply, "chat_only": True, "chart": None, "chart_type": "none",
+                "result_rows": [], "columns": [], "row_count": 0, "anomalies": [], "error": None,
+                "progress": progress}
 
     def after_generate(state: AgentState) -> Literal["execute_sql", "__end__"]:
         # Pas de Validation Agent : le SQL généré est exécuté tel quel.
-        return "__end__" if state.get("error") else "execute_sql"
+        return "__end__" if state.get("error") or state.get("chat_only") else "execute_sql"
 
     # --------------------------------------------------------------- Exécution
     def execute(state: AgentState) -> dict[str, Any]:

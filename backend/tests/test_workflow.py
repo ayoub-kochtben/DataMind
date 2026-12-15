@@ -194,3 +194,28 @@ def test_match_option_variants() -> None:
 
 def test_demo_catalog_fixture_is_consistent(catalog: SchemaCatalog) -> None:
     assert catalog.column_names("lignes_commande") >= {"quantite", "prix_unitaire"}
+
+
+@pytest.mark.parametrize("message", ["hi", "Hello!", "thanks", "bonjour", "  hey  "])
+def test_small_talk_gets_a_friendly_reply_without_query(message: str) -> None:
+    executed: list[str] = []
+
+    def select(sql: str) -> QueryResult:
+        executed.append(sql)
+        return _result(pd.DataFrame({"a": [1]}))
+
+    llm = ScriptedLLM(["SELECT nom FROM produits"])
+    response = _service(llm, select=select).ask("chat", message)
+    assert response["status"] == "answer" and "Who are my top 10 customers" in response["analysis"]
+    assert response["chart"] is None and response["sql"] is None and response["table_preview"] == []
+    assert executed == [] and llm.requests == []  # ni IA ni base sollicitées
+
+
+def test_empty_sql_from_llm_is_a_chat_reply() -> None:
+    class Chatty(ScriptedLLM):
+        def generate_sql(self, request: SqlRequest) -> SqlGeneration:
+            return SqlGeneration(sql="", explication_courte="I only answer questions about your data.")
+
+    response = _service(Chatty([])).ask("chat2", "what is the meaning of life?")
+    assert response["status"] == "answer" and response["analysis"] == "I only answer questions about your data."
+    assert response["sql"] is None and response["chart"] is None

@@ -31,7 +31,7 @@ class LLMError(RuntimeError):
 
 
 class SqlGeneration(BaseModel):
-    sql: str = Field(description="A single PostgreSQL statement")
+    sql: str = Field(description="A single PostgreSQL statement, or an empty string if the message is not a data request")
     explication_courte: str = Field(description="One plain-English sentence")
 
 
