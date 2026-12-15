@@ -22,13 +22,6 @@ export class App {
   readonly sidebarOpen = signal(false);
   readonly openTable = signal<string | null>(null);
   readonly health = signal<HealthInfo | null>(null);
-  readonly suggestions = [
-    'What are the best-selling products over the last three months?',
-    'How is revenue trending month by month this year?',
-    'What is the breakdown of sales by category?',
-    'Who are my top 10 customers?',
-    'What is the total quantity sold per product last year?',
-  ];
 
   constructor() {
     void this.api.health().then((h) => this.health.set(h));

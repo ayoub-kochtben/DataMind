@@ -30,12 +30,7 @@
       @if (!store.messages().length) {
         <div class="welcome">
           <h2>Hello 👋</h2>
-          <p>Query your database in plain English, without writing a single line of SQL. For example:</p>
-          <div class="suggestions">
-            @for (s of suggestions; track s) {
-              <button type="button" class="suggestion" (click)="send(s)">{{ s }}</button>
-            }
-          </div>
+          <p>Query your database in plain English, without writing a single line of SQL.</p>
         </div>
       }
 
