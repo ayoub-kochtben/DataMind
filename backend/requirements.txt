@@ -1,0 +1,20 @@
+# --- API ---
+fastapi>=0.115,<1.0
+uvicorn[standard]>=0.30
+pydantic>=2.7,<3
+pydantic-settings>=2.3
+
+# --- Orchestration ---
+langgraph>=0.4
+
+# --- LLM (fournisseur par défaut : Anthropic) ---
+anthropic>=0.60
+
+# --- Données ---
+sqlalchemy>=2.0,<3
+psycopg[binary]>=3.2
+sqlglot>=25
+pandas>=2.2
+numpy>=1.26
+plotly>=5.22
+faker>=26
