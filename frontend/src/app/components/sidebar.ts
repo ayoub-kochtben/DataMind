@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, output, signal } from '@angular/core';
+import { Component, OnInit, inject, input, output, signal } from '@angular/core';
 
 import { ApiService } from '../api.service';
 import { ChatStore } from '../chat.store';
@@ -38,6 +38,8 @@ import { TableInfo } from '../models';
               }
             </button>
             @if (open() === t.name) {
+              <button type="button" class="browse" [class.active]="activeTable() === t.name"
+                      (click)="openTable.emit(t.name)">✎ Browse &amp; edit rows</button>
               @if (t.comment) {
                 <p class="comment">{{ t.comment }}</p>
               }
@@ -75,6 +77,8 @@ export class Sidebar implements OnInit {
   private readonly api = inject(ApiService);
   protected readonly store = inject(ChatStore);
   readonly ask = output<string>();
+  readonly openTable = output<string>();
+  readonly activeTable = input<string | null>(null);
   readonly closeRequested = output<void>();
 
   readonly tables = signal<TableInfo[]>([]);

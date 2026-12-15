@@ -4,11 +4,12 @@ import { ApiService } from './api.service';
 import { ChatStore } from './chat.store';
 import { AnswerCard } from './components/answer-card';
 import { Sidebar } from './components/sidebar';
+import { TableEditor } from './components/table-editor';
 import { HealthInfo } from './models';
 
 @Component({
   selector: 'app-root',
-  imports: [Sidebar, AnswerCard],
+  imports: [Sidebar, AnswerCard, TableEditor],
   templateUrl: './app.html',
   styleUrl: './app.scss',
 })
@@ -19,6 +20,7 @@ export class App {
 
   readonly draft = signal('');
   readonly sidebarOpen = signal(false);
+  readonly openTable = signal<string | null>(null);
   readonly health = signal<HealthInfo | null>(null);
   readonly suggestions = [
     'What are the best-selling products over the last three months?',

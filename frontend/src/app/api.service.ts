@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 
-import { AskResponse, HealthInfo, StreamEvent, TableInfo } from './models';
+import { AskResponse, HealthInfo, Row, StreamEvent, TableInfo, TablePage } from './models';
 
 /** Accès à l'API backend (chemins relatifs : proxy en développement, nginx en production). */
 @Injectable({ providedIn: 'root' })
@@ -25,6 +25,54 @@ export class ApiService {
       throw new Error('The database schema is unavailable right now.');
     }
     return (await response.json()).tables as TableInfo[];
+  }
+
+  // ------------------------------------------------------------ table editor
+  async listRows(table: string, limit: number, offset: number, search: string): Promise<TablePage> {
+    const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (search.trim()) {
+      params.set('search', search.trim());
+    }
+    return (await this.json(`/tables/${encodeURIComponent(table)}/rows?${params}`)) as TablePage;
+  }
+
+  async insertRow(table: string, values: Row): Promise<Row> {
+    return (await this.json(`/tables/${encodeURIComponent(table)}/rows`, 'POST', { values })) as Row;
+  }
+
+  async updateRow(table: string, id: unknown, values: Row): Promise<Row> {
+    const path = `/tables/${encodeURIComponent(table)}/rows/${encodeURIComponent(String(id))}`;
+    return (await this.json(path, 'PUT', { values })) as Row;
+  }
+
+  async deleteRow(table: string, id: unknown): Promise<void> {
+    await this.json(`/tables/${encodeURIComponent(table)}/rows/${encodeURIComponent(String(id))}`, 'DELETE');
+  }
+
+  private async json(path: string, method = 'GET', body?: object): Promise<unknown> {
+    let response: Response;
+    try {
+      response = await fetch(`${this.base}${path}`, {
+        method,
+        headers: body ? { 'Content-Type': 'application/json' } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    } catch {
+      throw new Error('Cannot reach the server. Check that the service is running.');
+    }
+    if (!response.ok) {
+      let detail = 'The server ran into a problem. Please try again.';
+      try {
+        const payload = await response.json();
+        if (typeof payload.detail === 'string') {
+          detail = payload.detail;
+        }
+      } catch {
+        /* corps illisible */
+      }
+      throw new Error(detail);
+    }
+    return response.status === 204 ? null : response.json();
   }
 
   async health(): Promise<HealthInfo | null> {

@@ -1,0 +1,137 @@
+<header class="head">
+  <button type="button" class="back" (click)="closed.emit()">← Back to chat</button>
+  <h2>{{ table() }}</h2>
+  <span class="count">{{ rangeLabel() }}</span>
+  <input
+    class="search"
+    type="search"
+    placeholder="Search…"
+    aria-label="Search rows"
+    [value]="search()"
+    (input)="onSearch($any($event.target).value)"
+  />
+  @if (page()?.writable) {
+    <button type="button" class="primary" (click)="openAdd()" [disabled]="!page()">＋ Add row</button>
+  }
+</header>
+
+@if (notice()) {
+  <div class="notice" role="status">✓ {{ notice() }}</div>
+}
+@if (error()) {
+  <div class="alert" role="alert">
+    {{ error() }}
+    <button type="button" class="link" (click)="error.set(null)">Dismiss</button>
+  </div>
+}
+@if (page() && !page()!.writable) {
+  <p class="muted">Read-only mode: editing is disabled on the server (ALLOW_WRITES=false).</p>
+}
+
+<div class="grid-wrap" [class.loading]="loading()">
+  @if (page(); as p) {
+    <table>
+      <thead>
+        <tr>
+          @for (c of p.columns; track c.name) {
+            <th scope="col" [title]="c.type + (c.foreign_key ? ' → ' + c.foreign_key : '')">
+              {{ c.name }}@if (c.primary_key) { <span class="tag">key</span> }@if (c.masked) { <span class="tag">hidden</span> }
+            </th>
+          }
+          @if (p.writable) {
+            <th scope="col" class="actions-col"><span class="sr-only">Actions</span></th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of p.rows; track $index) {
+          <tr>
+            @for (c of p.columns; track c.name) {
+              <td [class.num]="c.input_type === 'integer' || c.input_type === 'number'" [class.null]="row[c.name] === null">
+                {{ display(row[c.name], c) }}
+              </td>
+            }
+            @if (p.writable) {
+              <td class="actions-col">
+                <button type="button" class="icon" title="Edit" [attr.aria-label]="'Edit row ' + row[p.primary_key]" (click)="openEdit(row)">✎</button>
+                <button type="button" class="icon danger" title="Delete" [attr.aria-label]="'Delete row ' + row[p.primary_key]" (click)="toDelete.set(row)">🗑</button>
+              </td>
+            }
+          </tr>
+        } @empty {
+          <tr><td class="empty" [attr.colspan]="p.columns.length + 1">No rows{{ search() ? ' match your search' : '' }}.</td></tr>
+        }
+      </tbody>
+    </table>
+  } @else if (loading()) {
+    <p class="muted pad">Loading…</p>
+  }
+</div>
+
+<footer class="pager">
+  <button type="button" class="btn" [disabled]="!hasPrev() || loading()" (click)="go(-1)">← Previous</button>
+  <span>{{ rangeLabel() }}</span>
+  <button type="button" class="btn" [disabled]="!hasNext() || loading()" (click)="go(1)">Next →</button>
+</footer>
+
+<!-- Formulaire ajout / modification -->
+@if (form(); as mode) {
+  <div class="overlay" role="presentation" tabindex="-1"
+       (click)="onBackdrop($event, 'form')" (keydown.escape)="form.set(null)">
+    <form class="dialog" role="dialog" aria-modal="true" [attr.aria-label]="mode.kind === 'add' ? 'Add row' : 'Edit row'"
+          (submit)="$event.preventDefault(); save()">
+      <h3>{{ mode.kind === 'add' ? 'Add a row to ' + table() : 'Edit row #' + mode.id }}</h3>
+      <div class="fields">
+        @for (c of editableColumns(); track c.name) {
+          <div class="field">
+            <span class="label">
+              {{ c.name }}
+              @if (required(c)) { <b class="req" title="Required">*</b> }
+              @if (c.foreign_key) { <small>→ {{ c.foreign_key }}</small> }
+            </span>
+            @if (c.input_type === 'boolean') {
+              <select [attr.aria-label]="c.name" [value]="formValues()[c.name]" (change)="setValue(c.name, $any($event.target).value)">
+                <option value="">—</option>
+                <option value="true">Yes</option>
+                <option value="false">No</option>
+              </select>
+            } @else {
+              <input
+                [attr.aria-label]="c.name"
+                [type]="inputType(c)"
+                [step]="c.input_type === 'number' ? 'any' : null"
+                [value]="formValues()[c.name]"
+                [placeholder]="c.primary_key ? 'automatic' : c.masked && mode.kind === 'edit' ? 'hidden — leave ••• to keep' : ''"
+                (input)="setValue(c.name, $any($event.target).value)"
+              />
+            }
+          </div>
+        }
+      </div>
+      @if (formError()) {
+        <p class="alert" role="alert">{{ formError() }}</p>
+      }
+      <div class="dialog-actions">
+        <button type="button" class="btn" (click)="form.set(null)">Cancel</button>
+        <button type="submit" class="primary" [disabled]="saving()">{{ saving() ? 'Saving…' : 'Save' }}</button>
+      </div>
+    </form>
+  </div>
+}
+
+<!-- Confirmation de suppression -->
+@if (toDelete(); as row) {
+  <div class="overlay" role="presentation" tabindex="-1"
+       (click)="onBackdrop($event, 'delete')" (keydown.escape)="toDelete.set(null)">
+    <div class="dialog small" role="alertdialog" aria-modal="true" aria-label="Confirm deletion">
+      <h3>Delete row #{{ row[page()!.primary_key] }}?</h3>
+      <p>This permanently removes the row from <b>{{ table() }}</b>. It cannot be undone.</p>
+      <div class="dialog-actions">
+        <button type="button" class="btn" (click)="toDelete.set(null)">Cancel</button>
+        <button type="button" class="primary danger" [disabled]="saving()" (click)="confirmDelete()">
+          {{ saving() ? 'Deleting…' : 'Delete' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}

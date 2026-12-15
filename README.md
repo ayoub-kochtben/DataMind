@@ -106,6 +106,14 @@ Question ─► Schema Agent ─► contrôle d'ambiguïté ──(ambiguë)─�
 | POST | `/api/schema/refresh` | Recharge le cache du schéma |
 | GET | `/api/history/{conversation_id}` | Historique de la conversation |
 | GET | `/api/health` | État du service et de la base |
+| GET | `/api/tables/{table}/rows` | Lignes d'une table (pagination `limit`/`offset`, `search`) |
+| POST | `/api/tables/{table}/rows` | Ajoute une ligne `{values: {...}}` |
+| PUT | `/api/tables/{table}/rows/{id}` | Modifie une ligne |
+| DELETE | `/api/tables/{table}/rows/{id}` | Supprime une ligne |
+
+### Éditeur de tables
+
+Dans le panneau « Database tables », ouvrez une table puis **✎ Browse & edit rows** : tableau paginé avec recherche, boutons **Add row**, **✎** (modifier) et **🗑** (supprimer, avec confirmation). Les champs s'adaptent au type de colonne (nombre, date, oui/non, texte) ; l'identifiant est attribué automatiquement ; les colonnes sensibles restent masquées (laisser `•••` pour ne pas les changer). Une suppression refusée par une clé étrangère (ex. catégorie utilisée par des produits) affiche un message clair. Les écritures utilisent le rôle `datamind_writer` et sont désactivées si `ALLOW_WRITES=false`.
 
 ---
 

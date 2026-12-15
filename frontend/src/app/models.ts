@@ -69,3 +69,27 @@ export type ChatMessage =
   | { id: number; role: 'user'; text: string }
   | { id: number; role: 'assistant'; response: AskResponse; answered?: boolean }
   | { id: number; role: 'pending'; steps: string[] };
+
+export interface EditorColumn {
+  name: string;
+  type: string;
+  input_type: 'integer' | 'number' | 'date' | 'datetime' | 'boolean' | 'text';
+  nullable: boolean;
+  primary_key: boolean;
+  foreign_key: string | null;
+  masked: boolean;
+  has_default: boolean;
+}
+
+export type Row = Record<string, unknown>;
+
+export interface TablePage {
+  table: string;
+  primary_key: string;
+  columns: EditorColumn[];
+  rows: Row[];
+  total: number;
+  limit: number;
+  offset: number;
+  writable: boolean;
+}

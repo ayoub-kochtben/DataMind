@@ -1,6 +1,11 @@
 <div class="layout" [class.layout--menu]="sidebarOpen()">
   <aside class="sidebar" aria-label="Schema and history">
-    <app-sidebar (ask)="send($event)" (closeRequested)="sidebarOpen.set(false)" />
+    <app-sidebar
+      [activeTable]="openTable()"
+      (ask)="send($event)"
+      (openTable)="openTable.set($event); sidebarOpen.set(false)"
+      (closeRequested)="openTable.set(null); sidebarOpen.set(false)"
+    />
   </aside>
   <button type="button" class="backdrop" aria-label="Close menu" (click)="sidebarOpen.set(false)"></button>
 
@@ -18,6 +23,9 @@
       }
     </header>
 
+    @if (openTable(); as tableName) {
+      <app-table-editor class="editor" [table]="tableName" (closed)="openTable.set(null)" />
+    } @else {
     <section class="thread" #thread aria-live="polite">
       @if (!store.messages().length) {
         <div class="welcome">
@@ -77,6 +85,7 @@
     </form>
     @if (store.awaitingClarification()) {
       <p class="hint">Pick an option above to continue.</p>
+    }
     }
   </main>
 </div>

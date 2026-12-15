@@ -67,3 +67,9 @@ class HealthResponse(BaseModel):
     status: Literal["ok", "degraded"]
     database: bool
     llm_provider: str
+
+
+class RowValues(BaseModel):
+    """Valeurs d'une ligne saisies dans l'éditeur (nom de colonne -> valeur)."""
+
+    values: dict[str, Any]

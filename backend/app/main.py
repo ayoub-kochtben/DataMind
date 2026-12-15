@@ -22,7 +22,7 @@ app = FastAPI(title="DataMind AI", version="0.1.0",
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,  # CORS restreint aux origines autorisées
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["Content-Type"],
 )
 app.include_router(router)

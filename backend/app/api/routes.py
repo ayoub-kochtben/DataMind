@@ -25,9 +25,11 @@ from app.models.schemas import (
     ColumnInfo,
     HealthResponse,
     HistoryResponse,
+    RowValues,
     SchemaResponse,
     TableInfo,
 )
+from app.services.table_editor import EditorError, get_editor
 
 logger = logging.getLogger("datamind.api")
 router = APIRouter(prefix="/api")
@@ -181,3 +183,37 @@ def health() -> HealthResponse:
     database = check_health()
     return HealthResponse(status="ok" if database else "degraded", database=database,
                           llm_provider=get_settings().llm_provider)
+
+
+# ----------------------------------------------------------------------------------------
+# Éditeur de tables (ajout, modification, suppression graphiques)
+# ----------------------------------------------------------------------------------------
+def _editor_call(func: Any) -> Any:
+    try:
+        return func()
+    except EditorError as error:
+        raise HTTPException(status_code=error.status_code, detail=error.message) from error
+
+
+@router.get("/tables/{table}/rows")
+def list_rows(table: str, limit: int = 50, offset: int = 0, search: str | None = None) -> dict[str, Any]:
+    """Lignes d'une table (paginées, recherche texte optionnelle)."""
+    return _editor_call(lambda: get_editor().list_rows(table, limit, offset, search))
+
+
+@router.post("/tables/{table}/rows", status_code=201)
+def insert_row(table: str, body: RowValues) -> dict[str, Any]:
+    """Ajoute une ligne."""
+    return _editor_call(lambda: get_editor().insert_row(table, body.values))
+
+
+@router.put("/tables/{table}/rows/{row_id}")
+def update_row(table: str, row_id: str, body: RowValues) -> dict[str, Any]:
+    """Modifie une ligne (identifiée par sa clé primaire)."""
+    return _editor_call(lambda: get_editor().update_row(table, row_id, body.values))
+
+
+@router.delete("/tables/{table}/rows/{row_id}", status_code=204)
+def delete_row(table: str, row_id: str) -> None:
+    """Supprime une ligne."""
+    _editor_call(lambda: get_editor().delete_row(table, row_id))
