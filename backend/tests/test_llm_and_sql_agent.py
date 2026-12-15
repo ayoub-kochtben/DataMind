@@ -34,6 +34,15 @@ DEMO_QUESTIONS = [
     "Combien de commandes ce mois ?",
     "Quel est le panier moyen cette année ?",
     "Montre les lignes avec une quantité négative",
+    "What are the best-selling products over the last three months?",
+    "How is revenue trending month by month this year?",
+    "What is the breakdown of sales by category?",
+    "Who are my top 10 customers?",
+    "What is the total quantity sold per product last year?",
+    "Which payment methods are used the most?",
+    "How many customers per country?",
+    "How many orders this month?",
+    "Show the order lines with a negative quantity",
 ]
 
 
@@ -50,6 +59,9 @@ def test_mock_relative_periods() -> None:
     assert "INTERVAL '6 months'" in sql
     sql = mock.generate_sql(SqlRequest(question="produits vendus le mois dernier", schema_context="")).sql
     assert "INTERVAL '1 month'" in sql
+    sql = mock.generate_sql(SqlRequest(question="best-selling products over the last 2 months",
+                                       schema_context="")).sql
+    assert "INTERVAL '2 months'" in sql and "quantite_vendue" in sql
 
 
 def test_mock_applies_clarification_instructions() -> None:
@@ -79,7 +91,7 @@ def test_mock_explain_uses_facts_and_warnings() -> None:
     request = AnalysisRequest("q", "e", ["Fait 1."], [], ["Attention."], 3)
     assert MockProvider().explain(request) == "Fait 1."
     empty = AnalysisRequest("q", "e", [], [], [], 0)
-    assert "aucune donnée" in MockProvider().explain(empty)
+    assert "didn't find any data" in MockProvider().explain(empty)
 
 
 def test_clean_sql_removes_markdown_fences() -> None:
@@ -88,7 +100,7 @@ def test_clean_sql_removes_markdown_fences() -> None:
 
 def test_prompts_are_loaded_from_files() -> None:
     assert "SELECT" in load_prompt("sql_system")
-    assert "français" in load_prompt("analysis_system")
+    assert "plain English" in load_prompt("analysis_system")
 
 
 def test_get_llm_unknown_provider(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -156,11 +168,11 @@ def test_anthropic_provider_refusal_and_errors() -> None:
         _provider(refusal).generate_sql(SqlRequest(question="q", schema_context=""))
     request = httpx.Request("POST", "https://api.anthropic.com")
     connection = _FakeMessages(error=anthropic.APIConnectionError(request=request))
-    with pytest.raises(LLMError, match="joindre"):
+    with pytest.raises(LLMError, match="reach"):
         _provider(connection).generate_sql(SqlRequest(question="q", schema_context=""))
     response = httpx.Response(401, request=request)
     auth = _FakeMessages(error=anthropic.AuthenticationError("x", response=response, body=None))
-    with pytest.raises(LLMError, match="configuré"):
+    with pytest.raises(LLMError, match="configured"):
         _provider(auth).generate_sql(SqlRequest(question="q", schema_context=""))
 
 

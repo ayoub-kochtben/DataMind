@@ -17,7 +17,7 @@ logging.basicConfig(level=settings.log_level.upper(),
                     format="%(asctime)s %(levelname)s [%(name)s] %(message)s")
 
 app = FastAPI(title="DataMind AI", version="0.1.0",
-              description="Interrogez votre base PostgreSQL en langage naturel.")
+              description="Query your PostgreSQL database in natural language.")
 
 app.add_middleware(
     CORSMiddleware,
@@ -30,10 +30,10 @@ app.include_router(router)
 
 @app.exception_handler(RequestValidationError)
 async def validation_error_handler(_request: Request, _exc: RequestValidationError) -> JSONResponse:
-    return JSONResponse(status_code=422, content={"detail": "Requête invalide : vérifiez les champs envoyés."})
+    return JSONResponse(status_code=422, content={"detail": "Invalid request: please check the fields sent."})
 
 
 @app.exception_handler(Exception)
 async def unexpected_error_handler(_request: Request, exc: Exception) -> JSONResponse:
     logging.getLogger("datamind.api").exception("Erreur non gérée", exc_info=exc)
-    return JSONResponse(status_code=500, content={"detail": "Une erreur inattendue est survenue."})
+    return JSONResponse(status_code=500, content={"detail": "An unexpected error occurred."})

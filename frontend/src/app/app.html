@@ -1,18 +1,18 @@
 <div class="layout" [class.layout--menu]="sidebarOpen()">
-  <aside class="sidebar" aria-label="Schéma et historique">
+  <aside class="sidebar" aria-label="Schema and history">
     <app-sidebar (ask)="send($event)" (closeRequested)="sidebarOpen.set(false)" />
   </aside>
-  <button type="button" class="backdrop" aria-label="Fermer le menu" (click)="sidebarOpen.set(false)"></button>
+  <button type="button" class="backdrop" aria-label="Close menu" (click)="sidebarOpen.set(false)"></button>
 
   <main class="main">
     <header class="topbar">
-      <button type="button" class="menu" aria-label="Ouvrir le menu" (click)="sidebarOpen.set(true)">☰</button>
-      <h1>Posez vos questions à vos données</h1>
+      <button type="button" class="menu" aria-label="Open menu" (click)="sidebarOpen.set(true)">☰</button>
+      <h1>Ask your data anything</h1>
       @if (health(); as h) {
         <span class="status" [class.status--down]="!h.database"
-              [title]="h.database ? 'Base de données connectée' : 'Base de données indisponible'">
-          <span class="dot"></span>{{ h.database ? 'Base connectée' : 'Base indisponible' }}
-          @if (h.llm_provider === 'mock') { · mode démo }
+              [title]="h.database ? 'Database connected' : 'Database unavailable'">
+          <span class="dot"></span>{{ h.database ? 'Database connected' : 'Database unavailable' }}
+          @if (h.llm_provider === 'mock') { · demo mode }
         </span>
       }
     </header>
@@ -20,8 +20,8 @@
     <section class="thread" #thread aria-live="polite">
       @if (!store.messages().length) {
         <div class="welcome">
-          <h2>Bonjour 👋</h2>
-          <p>Interrogez votre base de données en français, sans écrire une ligne de SQL. Par exemple :</p>
+          <h2>Hello 👋</h2>
+          <p>Query your database in plain English, without writing a single line of SQL. For example:</p>
           <div class="suggestions">
             @for (s of suggestions; track s) {
               <button type="button" class="suggestion" (click)="send(s)">{{ s }}</button>
@@ -42,7 +42,7 @@
                 @for (step of m.steps; track $index; let last = $last) {
                   <li [class.done]="!last">{{ step }}</li>
                 } @empty {
-                  <li>Je réfléchis…</li>
+                  <li>Thinking…</li>
                 }
               </ol>
             </div>
@@ -62,20 +62,20 @@
     <form class="composer" (submit)="$event.preventDefault(); send()">
       <textarea
         rows="1"
-        placeholder="Ex. : Quel est le chiffre d'affaires du mois dernier ?"
-        aria-label="Votre question"
+        placeholder="e.g. What was last month's revenue?"
+        aria-label="Your question"
         maxlength="1000"
         [value]="draft()"
         (input)="draft.set($any($event.target).value)"
         (keydown)="onKeydown($event)"
         [disabled]="store.awaitingClarification()"
       ></textarea>
-      <button type="submit" class="send" [disabled]="store.busy() || !draft().trim()" aria-label="Envoyer">
-        Envoyer
+      <button type="submit" class="send" [disabled]="store.busy() || !draft().trim()" aria-label="Send">
+        Send
       </button>
     </form>
     @if (store.awaitingClarification()) {
-      <p class="hint">Choisissez une option ci-dessus pour continuer.</p>
+      <p class="hint">Pick an option above to continue.</p>
     }
   </main>
 </div>

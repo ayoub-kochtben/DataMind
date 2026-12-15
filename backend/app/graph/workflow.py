@@ -25,15 +25,15 @@ logger = logging.getLogger("datamind.workflow")
 audit_logger = logging.getLogger("datamind.audit")
 
 PROGRESS_MESSAGES = {
-    "read_schema": "Je lis le schéma de la base…",
-    "check_question": "Je vérifie que la question est claire…",
-    "generate_sql": "Je rédige la requête…",
-    "execute_sql": "J'interroge la base de données…",
-    "check_data": "Je contrôle la qualité des données…",
-    "ask_user": "J'ai besoin d'une précision…",
-    "analyze": "J'analyse les résultats…",
-    "visualize": "Je prépare le graphique…",
-    "finalize": "Je finalise la réponse…",
+    "read_schema": "Reading the database schema…",
+    "check_question": "Checking that the question is clear…",
+    "generate_sql": "Writing the query…",
+    "execute_sql": "Querying the database…",
+    "check_data": "Checking data quality…",
+    "ask_user": "I need a clarification…",
+    "analyze": "Analyzing the results…",
+    "visualize": "Preparing the chart…",
+    "finalize": "Finalizing the answer…",
 }
 
 # Choix qui restent valables pour toute la conversation.
@@ -111,9 +111,9 @@ def build_workflow(deps: Dependencies | None = None, checkpointer: Any | None = 
                                       "validation": {"is_safe": False, "reasons": [message]},
                                       "progress": _progress(state, "execute_sql")}
             if "statement timeout" in message or "canceling statement" in message:
-                update["error"] = "La requête a pris trop de temps. Essayez de restreindre la période."
+                update["error"] = "The query took too long. Try narrowing the period."
             elif retry >= settings.sql_max_retries:
-                update["error"] = "La base de données n'a pas pu répondre à cette question."
+                update["error"] = "The database could not answer this question."
             return update
         df = _mask(result.dataframe, settings.sensitive_column_set)
         audit_logger.info("execution sql=%r status=ok rows=%s duration_ms=%.0f", sql, result.row_count,
@@ -160,7 +160,7 @@ def build_workflow(deps: Dependencies | None = None, checkpointer: Any | None = 
         option = match_option(pending, str(answer))
         clarifications = {**(state.get("clarifications") or {}), pending["key"]: option["label"]}
         standing = dict(state.get("standing_instructions") or {})
-        if pending["key"].startswith(PERSISTENT_KEYS_PREFIXES) and "détail" not in option["label"]:
+        if pending["key"].startswith(PERSISTENT_KEYS_PREFIXES) and "detail" not in option["label"]:
             standing[pending["key"]] = option["instruction"]
         update: dict[str, Any] = {
             "clarifications": clarifications, "standing_instructions": standing,
@@ -179,7 +179,7 @@ def build_workflow(deps: Dependencies | None = None, checkpointer: Any | None = 
     def analyze(state: AgentState) -> dict[str, Any]:
         affected = state.get("affected_rows")
         if affected is not None:  # instruction d'écriture : pas de données à analyser
-            text = f"Opération effectuée : {affected} ligne(s) concernée(s)."
+            text = f"Done: {affected} row(s) affected."
             return {"analysis_text": text, "progress": _progress(state, "analyze")}
         df = records_to_dataframe(state["result_rows"], state["columns"])
         text = analysis_agent.write_explanation(
@@ -243,7 +243,7 @@ def match_option(pending: PendingClarification, answer: str) -> ClarificationOpt
         if normalize(option["label"]) == cleaned or cleaned in normalize(option["label"]):
             return option
     return {"label": answer.strip(), "action": "regenerate",
-            "instruction": f"Précision apportée par l'utilisateur : {answer.strip()}"}
+            "instruction": f"Clarification from the user: {answer.strip()}"}
 
 
 # --------------------------------------------------------------------------------------
@@ -274,7 +274,7 @@ class DataMindService:
 
     def clarify(self, conversation_id: str, answer: str) -> dict[str, Any]:
         if not self.pending(conversation_id):
-            raise ValueError("Aucune question de clarification en attente pour cette conversation.")
+            raise ValueError("No pending clarification question for this conversation.")
         self.graph.invoke(Command(resume=answer), self._config(conversation_id))
         return self.response(conversation_id)
 

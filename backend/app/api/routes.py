@@ -32,7 +32,7 @@ from app.models.schemas import (
 logger = logging.getLogger("datamind.api")
 router = APIRouter(prefix="/api")
 
-GENERIC_ERROR = "Une erreur inattendue est survenue. Réessayez ou reformulez votre question."
+GENERIC_ERROR = "An unexpected error occurred. Please try again or rephrase your question."
 
 
 class ConversationStore:
@@ -135,7 +135,7 @@ def ask_stream(request: AskRequest) -> StreamingResponse:
 def clarify_stream(request: ClarifyRequest) -> StreamingResponse:
     service = get_service()
     if not service.pending(request.conversation_id):
-        raise HTTPException(status_code=409, detail="Aucune question de clarification en attente.")
+        raise HTTPException(status_code=409, detail="No pending clarification question.")
     store.add(request.conversation_id, "user", {"text": request.answer, "clarification": True})
     events = service.stream(request.conversation_id, answer=request.answer)
     return StreamingResponse(_sse(events, request.conversation_id), media_type="text/event-stream",
@@ -149,7 +149,7 @@ def schema() -> SchemaResponse:
         catalog = schema_cache.get()
     except Exception as error:  # noqa: BLE001
         logger.exception("Lecture du schéma impossible")
-        raise HTTPException(status_code=503, detail="La base de données est indisponible.") from error
+        raise HTTPException(status_code=503, detail="The database is unavailable.") from error
     return SchemaResponse(tables=[
         TableInfo(name=t.name, comment=t.comment, row_estimate=t.row_estimate,
                   columns=[ColumnInfo(name=c.name, type=c.type, primary_key=c.primary_key,
@@ -165,7 +165,7 @@ def refresh_schema() -> SchemaResponse:
         schema_cache.refresh()
     except Exception as error:  # noqa: BLE001
         logger.exception("Rafraîchissement du schéma impossible")
-        raise HTTPException(status_code=503, detail="La base de données est indisponible.") from error
+        raise HTTPException(status_code=503, detail="The database is unavailable.") from error
     return schema()
 
 

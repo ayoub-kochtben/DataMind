@@ -57,7 +57,7 @@ def test_happy_path_returns_answer_chart_and_sql() -> None:
     history = service.state("c1")["conversation_history"]
     assert history[-1]["question"].startswith("Quels sont")
     progress = service.state("c1")["progress"]
-    assert progress[0] == "Je lis le schéma de la base…" and progress[-1] == "Je finalise la réponse…"
+    assert progress[0] == "Reading the database schema…" and progress[-1] == "Finalizing the answer…"
 
 
 def test_generated_sql_is_executed_without_validation() -> None:
@@ -81,7 +81,7 @@ def test_write_statement_reports_affected_rows() -> None:
     llm = ScriptedLLM(["UPDATE produits SET stock = 0 WHERE id IN (1, 2, 3)"])
     response = _service(llm, select=select).ask("cw", "Mets le stock des produits 1 à 3 à zéro")
     assert response["status"] == "answer"
-    assert response["analysis"] == "Opération effectuée : 3 ligne(s) concernée(s)."
+    assert response["analysis"] == "Done: 3 row(s) affected."
     assert response["chart"] is None
 
 
@@ -91,7 +91,7 @@ def test_max_three_attempts_on_sql_errors_then_error() -> None:
 
     llm = ScriptedLLM(["DELETE FROM commandes"] * 5)
     response = _service(llm, select=select).ask("c3", "Supprime tout")
-    assert response["status"] == "error" and "n'a pas pu répondre" in response["error"]
+    assert response["status"] == "error" and "could not answer" in response["error"]
     assert len(llm.requests) == 3
 
 
@@ -115,19 +115,19 @@ def test_timeout_is_reported_clearly() -> None:
         raise RuntimeError("canceling statement due to statement timeout")
 
     response = _service(ScriptedLLM(["SELECT nom FROM produits"]), select=select).ask("c5", "produits")
-    assert response["status"] == "error" and "trop de temps" in response["error"]
+    assert response["status"] == "error" and "took too long" in response["error"]
 
 
 def test_llm_error_is_returned_as_error() -> None:
     response = _service(MockProvider()).ask("c6", "Quelle est la météo demain ?")
-    assert response["status"] == "error" and "démonstration" in response["error"]
+    assert response["status"] == "error" and "demo mode" in response["error"]
 
 
 def test_ambiguity_pauses_and_resumes_with_choice_memorized() -> None:
     service = _service(MockProvider())
     first = service.ask("c7", "Quelle est la répartition des ventes par catégorie ?")
     assert first["status"] == "needs_clarification"
-    assert first["clarification"]["options"][1] == "En quantités vendues (unités)"
+    assert first["clarification"]["options"][1] == "By quantity sold (units)"
     final = service.clarify("c7", "B")
     assert final["status"] == "answer" and "quantite_vendue" in final["sql"]
     again = service.ask("c7", "Et la répartition des ventes par catégorie cette année ?")
@@ -140,7 +140,7 @@ def test_negative_values_trigger_clarification_and_exclusion() -> None:
     service = _service(llm, scalar=lambda sql: next(counts) if "< 0" in sql else 0)
     first = service.ask("c8", "Quelle est la quantité totale vendue par produit l'année dernière ?")
     assert first["status"] == "needs_clarification"
-    assert "12 ligne(s)" in first["clarification"]["question"]
+    assert "12 row(s)" in first["clarification"]["question"]
     final = service.clarify("c8", "A")
     assert final["status"] == "answer" and "lc.quantite > 0" in final["sql"]
 
@@ -149,7 +149,7 @@ def test_include_choice_continues_with_same_result() -> None:
     service = _service(MockProvider(), scalar=lambda sql: 5 if "< 0" in sql else 0)
     first = service.ask("c9", "Quelle est la quantité totale vendue par produit ?")
     assert first["status"] == "needs_clarification"
-    final = service.clarify("c9", "Les inclure")
+    final = service.clarify("c9", "Include them")
     assert final["status"] == "answer" and "lc.quantite > 0" not in final["sql"]
 
 

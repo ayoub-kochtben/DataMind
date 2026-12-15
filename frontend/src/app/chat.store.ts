@@ -74,7 +74,7 @@ export class ChatStore {
       response = {
         status: 'error',
         conversation_id: this.conversationId(),
-        error: error instanceof Error ? error.message : 'Une erreur inattendue est survenue.',
+        error: error instanceof Error ? error.message : 'An unexpected error occurred.',
         table_preview: [],
         columns: [],
         row_count: 0,

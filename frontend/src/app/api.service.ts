@@ -22,7 +22,7 @@ export class ApiService {
       method: refresh ? 'POST' : 'GET',
     });
     if (!response.ok) {
-      throw new Error('Le schéma de la base est indisponible pour le moment.');
+      throw new Error('The database schema is unavailable right now.');
     }
     return (await response.json()).tables as TableInfo[];
   }
@@ -45,7 +45,7 @@ export class ApiService {
         body: JSON.stringify(body),
       });
     } catch {
-      throw new Error('Impossible de joindre le serveur. Vérifiez que le service est démarré.');
+      throw new Error('Cannot reach the server. Check that the service is running.');
     }
     if (!response.ok || !response.body) {
       throw new Error(await this.readableError(response));
@@ -76,17 +76,17 @@ export class ApiService {
       }
     }
     if (!result) {
-      throw new Error('La réponse du serveur a été interrompue. Réessayez.');
+      throw new Error('The server response was interrupted. Please try again.');
     }
     return result;
   }
 
   private async readableError(response: Response): Promise<string> {
     if (response.status === 409) {
-      return 'Cette question de clarification a déjà reçu une réponse.';
+      return 'This clarification question has already been answered.';
     }
     if (response.status === 422) {
-      return 'La question est vide ou trop longue.';
+      return 'The question is empty or too long.';
     }
     try {
       const detail = (await response.json()).detail;
@@ -96,6 +96,6 @@ export class ApiService {
     } catch {
       /* corps illisible : message générique */
     }
-    return 'Le serveur a rencontré un problème. Réessayez dans un instant.';
+    return 'The server ran into a problem. Please try again in a moment.';
   }
 }

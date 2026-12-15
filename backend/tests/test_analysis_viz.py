@@ -31,6 +31,12 @@ def test_ambiguous_sales_question_asks_for_measure() -> None:
     assert pending and pending["key"] == "mesure_ventes" and len(pending["options"]) == 3
 
 
+def test_english_sales_question_is_ambiguous() -> None:
+    pending = aa.detect_ambiguity("What is the breakdown of sales by category?", {})
+    assert pending and pending["options"][0]["label"] == "By revenue (euros)"
+    assert aa.detect_ambiguity("Sales revenue by category", {}) is None
+
+
 def test_explicit_measure_is_not_ambiguous() -> None:
     assert aa.detect_ambiguity("Répartition des ventes en chiffre d'affaires par catégorie", {}) is None
     assert aa.detect_ambiguity("Quels sont les produits les plus vendus ?", {}) is None
@@ -53,7 +59,7 @@ def test_empty_result_is_reported() -> None:
 def test_time_gap_is_detected() -> None:
     df = _monthly(["2026-01-01", "2026-02-01", "2026-04-01", "2026-05-01"], [10, 12, 11, 13])
     gaps = aa.time_gap_checks(df)
-    assert gaps and "mars 2026" in gaps[0]["message"]
+    assert gaps and "March 2026" in gaps[0]["message"]
 
 
 def test_no_gap_for_contiguous_series() -> None:
@@ -112,24 +118,24 @@ def test_clarification_for_anomaly_offers_three_choices() -> None:
     anomaly = aa.negative_value_checks("SELECT SUM(lc.quantite) FROM lignes_commande lc", lambda _q: 3, {})[0]
     pending = aa.clarification_for_anomaly(anomaly)
     assert [o["action"] for o in pending["options"]] == ["regenerate", "continue", "regenerate"]
-    assert "(A) les exclure" in pending["question"]
+    assert "(A) exclude them" in pending["question"]
 
 
 # ---------------------------------------------------------------------- faits
 def test_facts_for_ranking() -> None:
     df = pd.DataFrame({"produit": ["A", "B", "C", "D"], "chiffre_affaires": [400.0, 300.0, 200.0, 100.0]})
     facts = " ".join(aa.compute_facts(df))
-    assert "« A »" in facts and "400,00 €" in facts and "40%" in facts and "« D »" in facts
+    assert '"A"' in facts and "€400.00" in facts and "40%" in facts and '"D"' in facts
 
 
 def test_facts_for_time_series_and_single_value() -> None:
     df = _monthly(["2026-01-01", "2026-02-01", "2026-03-01"], [100.0, 150.0, 120.0])
     facts = " ".join(aa.compute_facts(df))
-    assert "janvier 2026" in facts and "février 2026" in facts and "hausse de 20%" in facts
+    assert "January 2026" in facts and "February 2026" in facts and "up 20%" in facts
     single = aa.compute_facts(pd.DataFrame({"chiffre_affaires": [1234.5]}))
-    assert single == ["Chiffre d'affaires : 1 234,50 €."]
-    assert aa.compute_facts(pd.DataFrame()) == ["Aucune ligne ne correspond à la demande."]
-    assert "2 ligne(s)" in aa.compute_facts(pd.DataFrame({"nom": ["a", "b"]}))[0]
+    assert single == ["Revenue: €1,234.50."]
+    assert aa.compute_facts(pd.DataFrame()) == ["No rows match the request."]
+    assert "2 row(s)" in aa.compute_facts(pd.DataFrame({"nom": ["a", "b"]}))[0]
 
 
 def test_explanation_falls_back_to_facts_when_llm_fails() -> None:
@@ -143,15 +149,16 @@ def test_explanation_falls_back_to_facts_when_llm_fails() -> None:
     df = pd.DataFrame({"produit": ["A", "B"], "quantite_vendue": [3, 1]})
     anomalies = [{"type": "x", "severity": "warning", "message": "Attention."}]
     text = aa.write_explanation("q", "e", df, [], anomalies, Failing())  # type: ignore[arg-type]
-    assert "« A »" in text and "Attention." not in text
+    assert '"A"' in text and "Attention." not in text
 
 
 # ------------------------------------------------------------------ formatage
 def test_formatting_helpers() -> None:
-    assert format_number(1234567.891, money=True) == "1 234 567,89 €"
+    assert format_number(1234567.891, money=True) == "€1,234,567.89"
+    assert format_number(-5, money=True) == "-€5.00"
     assert format_number(42) == "42"
-    assert humanize("chiffre_affaires") == "Chiffre d'affaires (€)"
-    assert humanize("nombre_clients") == "Nombre de clients"
+    assert humanize("chiffre_affaires") == "Revenue (€)"
+    assert humanize("nombre_clients") == "Number of customers"
     assert is_money("prix_unitaire") and not is_money("quantite")
     assert to_jsonable(Decimal("1.50")) == 1.5
     assert to_jsonable(dt.date(2026, 1, 1)) == "2026-01-01"
@@ -178,12 +185,12 @@ def test_chart_choice_by_data_shape() -> None:
     assert choose_chart(detail).chart_type == "table"
 
 
-def test_chart_specs_are_plotly_json_with_french_labels() -> None:
+def test_chart_specs_are_plotly_json_with_english_labels() -> None:
     chart_type, spec = run_viz_agent(_monthly(["2026-01-01", "2026-02-01", "2026-03-01"], [1.0, 2, 3]),
                                      "Évolution du CA ?")
     assert chart_type == "line" and spec is not None
     assert spec["data"][0]["type"] == "scatter"
-    assert spec["layout"]["yaxis"]["title"]["text"] == "Chiffre d'affaires (€)"
+    assert spec["layout"]["yaxis"]["title"]["text"] == "Revenue (€)"
     assert "template" not in spec["layout"]
     cats = pd.DataFrame({"categorie": list("ABCD"), "quantite_vendue": [4, 3, 2, 1]})
     _, pie = run_viz_agent(cats, "Répartition des ventes par catégorie")

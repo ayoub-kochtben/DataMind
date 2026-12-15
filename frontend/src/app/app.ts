@@ -21,11 +21,11 @@ export class App {
   readonly sidebarOpen = signal(false);
   readonly health = signal<HealthInfo | null>(null);
   readonly suggestions = [
-    'Quels sont les produits les plus vendus pendant les trois derniers mois ?',
-    "Comment évolue le chiffre d'affaires mois par mois cette année ?",
-    'Quelle est la répartition des ventes par catégorie ?',
-    'Qui sont mes 10 meilleurs clients ?',
-    "Quelle est la quantité totale vendue par produit l'année dernière ?",
+    'What are the best-selling products over the last three months?',
+    'How is revenue trending month by month this year?',
+    'What is the breakdown of sales by category?',
+    'Who are my top 10 customers?',
+    'What is the total quantity sold per product last year?',
   ];
 
   constructor() {

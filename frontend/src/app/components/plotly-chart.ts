@@ -27,7 +27,7 @@ function loadPlotly(): Promise<PlotlyApi> {
 })
 export class PlotlyChart implements OnDestroy {
   readonly spec = input.required<PlotlySpec>();
-  readonly label = input('Graphique');
+  readonly label = input('Chart');
   private readonly host = viewChild.required<ElementRef<HTMLDivElement>>('host');
   private plotly: PlotlyApi | null = null;
 
@@ -41,7 +41,6 @@ export class PlotlyChart implements OnDestroy {
         void plotly.react(element, spec.data, layout, {
           responsive: true,
           displaylogo: false,
-          locale: 'fr',
           modeBarButtonsToRemove: ['lasso2d', 'select2d'],
           toImageButtonOptions: { filename: 'datamind-graphique' },
         });

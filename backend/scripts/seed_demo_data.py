@@ -329,6 +329,22 @@ def _insert(cur: psycopg.Cursor[Any], table: str, rows: list[dict[str, Any]]) ->
     cur.executemany(query, [tuple(r[c] for c in cols) for r in rows])
 
 
+TABLE_COMMENTS = {
+    "categories": "Product categories",
+    "clients": "Store customers",
+    "produits": "Product catalog (current unit price in euros)",
+    "commandes": "Customer orders (montant_total in euros incl. VAT)",
+    "lignes_commande": "Products in each order",
+    "paiements": "Payments received for orders",
+}
+
+
+def apply_table_comments(cur: psycopg.Cursor[Any]) -> None:
+    """Descriptions (en anglais) des tables, affichées dans l'interface. Sans effet sur les données."""
+    for table, comment in TABLE_COMMENTS.items():
+        cur.execute(sql.SQL("COMMENT ON TABLE {} IS {}").format(sql.Identifier(table), sql.Literal(comment)))
+
+
 def create_readonly_role(cur: psycopg.Cursor[Any], db_name: str, role: str, password: str,
                          timeout_ms: int) -> None:
     """Crée (ou met à jour) le rôle en lecture seule : GRANT SELECT uniquement."""
@@ -421,6 +437,7 @@ def main(argv: list[str] | None = None) -> int:
                 len(data.clients), len(data.produits), len(data.commandes),
                 len(data.lignes_commande), len(data.paiements),
             )
+        apply_table_comments(cur)
         create_readonly_role(cur, settings.postgres_db, settings.readonly_user,
                              settings.readonly_password, settings.sql_statement_timeout_ms)
         if settings.writer_password:

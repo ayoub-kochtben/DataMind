@@ -29,43 +29,49 @@ ScalarRunner = Callable[[str], Any]
 # --------------------------------------------------------------------------------------
 # Ambiguïtés de la question (avant génération SQL)
 # --------------------------------------------------------------------------------------
-_UNSPECIFIED = "Quand la question parle de « ventes » sans préciser la mesure, "
+_UNSPECIFIED = "When the question mentions sales without saying how to measure them, "
 SALES_MEASURE_OPTIONS: list[ClarificationOption] = [
-    {"label": "En chiffre d'affaires (euros)", "action": "regenerate",
-     "instruction": _UNSPECIFIED + "mesurer les ventes en chiffre d'affaires (montants en euros)."},
-    {"label": "En quantités vendues (unités)", "action": "regenerate",
-     "instruction": _UNSPECIFIED + "mesurer les ventes en quantités vendues (nombre d'unités)."},
-    {"label": "En nombre de commandes", "action": "regenerate",
-     "instruction": _UNSPECIFIED + "mesurer les ventes en nombre de commandes."},
+    {"label": "By revenue (euros)", "action": "regenerate",
+     "instruction": _UNSPECIFIED + "measure sales as revenue (amounts in euros)."},
+    {"label": "By quantity sold (units)", "action": "regenerate",
+     "instruction": _UNSPECIFIED + "measure sales as quantity sold (number of units)."},
+    {"label": "By number of orders", "action": "regenerate",
+     "instruction": _UNSPECIFIED + "measure sales as number of orders."},
 ]
 
 DATE_OPTIONS: list[ClarificationOption] = [
-    {"label": "La date de commande", "action": "regenerate",
-     "instruction": "Utiliser la date de commande (commandes.date_commande) pour la période."},
-    {"label": "La date de paiement", "action": "regenerate",
-     "instruction": "Utiliser la date de paiement (paiements.date_paiement) pour la période."},
+    {"label": "The order date", "action": "regenerate",
+     "instruction": "Use the order date (commandes.date_commande) for the period."},
+    {"label": "The payment date", "action": "regenerate",
+     "instruction": "Use the payment date (paiements.date_paiement) for the period."},
 ]
 
+# Mots (français et anglais) indiquant que la mesure des ventes est déjà précisée.
 _MEASURE_WORDS = ("chiffre", " ca ", "montant", "euro", "quantit", "unite", "plus vendu", "moins vendu",
-                  "nombre de commande", "nombre de vente", "combien de commande", "revenu", "article")
-_PERIOD_WORDS = ("mois", "annee", "semaine", "jour", "trimestre", "depuis", "entre", "periode", "an dernier")
+                  "nombre de commande", "nombre de vente", "combien de commande", "revenu", "article",
+                  "revenue", "amount", "units", "best-selling", "best selling", "top selling", "number of orders",
+                  "how many orders", "items")
+_PERIOD_WORDS = ("mois", "annee", "semaine", "jour", "trimestre", "depuis", "entre", "periode", "an dernier",
+                 "month", "year", "week", "day", "quarter", "since", "between", "period")
 
 
 def detect_ambiguity(question: str, already_resolved: dict[str, str]) -> PendingClarification | None:
     """Repère une question ambiguë (mesure des « ventes », colonne de date) non encore tranchée."""
     q = f" {normalize(question)} "
-    if "vente" in q and not any(w in q for w in _MEASURE_WORDS) and "mesure_ventes" not in already_resolved:
+    mentions_sales = "vente" in q or " sales" in q or " sale " in q
+    if mentions_sales and not any(w in q for w in _MEASURE_WORDS) and "mesure_ventes" not in already_resolved:
         return {
             "key": "mesure_ventes",
-            "question": "Votre question porte sur les « ventes » : voulez-vous les mesurer "
-                        "(A) en chiffre d'affaires, (B) en quantités vendues, ou (C) en nombre de commandes ?",
+            "question": "Your question is about \"sales\": how should they be measured? "
+                        "(A) by revenue, (B) by quantity sold, or (C) by number of orders?",
             "options": SALES_MEASURE_OPTIONS,
         }
-    if "paiement" in q and any(w in q for w in _PERIOD_WORDS) and "colonne_date" not in already_resolved:
+    mentions_payment = "paiement" in q or "payment" in q
+    if mentions_payment and any(w in q for w in _PERIOD_WORDS) and "colonne_date" not in already_resolved:
         return {
             "key": "colonne_date",
-            "question": "Plusieurs dates sont possibles pour situer la période. Laquelle utiliser : "
-                        "(A) la date de commande ou (B) la date de paiement ?",
+            "question": "Several dates could define the period. Which one should I use: "
+                        "(A) the order date or (B) the payment date?",
             "options": DATE_OPTIONS,
         }
     return None
@@ -139,8 +145,8 @@ def negative_value_checks(sql: str, run_scalar: ScalarRunner, resolved: dict[str
             anomalies.append({
                 "type": "valeurs_negatives", "severity": "blocking", "table": table, "column": column,
                 "count": count, "key": key,
-                "message": f"J'ai trouvé {count} ligne(s) avec une valeur négative pour « {column} » "
-                           f"(table {table}) dans les données concernées.",
+                "message": f"I found {count} row(s) with a negative value for \"{column}\" "
+                           f"(table {table}) in the data used.",
             })
     return anomalies
 
@@ -171,7 +177,7 @@ def duplicate_table_checks(sql: str, catalog: SchemaCatalog, run_scalar: ScalarR
             anomalies.append({
                 "type": "doublons", "severity": "warning", "table": table_name, "count": count,
                 "key": f"doublons:{table_name}",
-                "message": f"{count} ligne(s) de la table {table_name} semblent être des doublons.",
+                "message": f"{count} row(s) in table {table_name} look like duplicates.",
             })
     return anomalies
 
@@ -180,27 +186,27 @@ def dataframe_checks(df: pd.DataFrame, truncated: bool = False) -> list[Anomaly]
     """Contrôles sur le résultat lui-même."""
     anomalies: list[Anomaly] = []
     if df.empty:
-        return [{"type": "resultat_vide", "severity": "info", "message": "Le résultat est vide."}]
+        return [{"type": "resultat_vide", "severity": "info", "message": "The result is empty."}]
     if truncated:
         anomalies.append({"type": "tronque", "severity": "info",
-                          "message": f"Seules les {len(df)} premières lignes sont affichées."})
+                          "message": f"Only the first {len(df)} rows are shown."})
     for col in df.columns:
         ratio = float(df[col].isna().mean())
         if ratio >= NULL_RATIO_THRESHOLD and len(df) >= 3:
             anomalies.append({"type": "valeurs_manquantes", "severity": "warning", "column": str(col),
-                              "message": f"{ratio:.0%} des valeurs de « {humanize(str(col))} » sont manquantes."})
+                              "message": f"{ratio:.0%} of \"{humanize(str(col))}\" values are missing."})
     duplicated = int(df.duplicated().sum())
     if duplicated:
         anomalies.append({"type": "doublons_resultat", "severity": "warning", "count": duplicated,
-                          "message": f"{duplicated} ligne(s) du résultat sont des doublons exacts."})
+                          "message": f"{duplicated} row(s) of the result are exact duplicates."})
     numeric = df.select_dtypes(include="number")
     for col in numeric.columns:
         series = numeric[col].dropna()
         if NEGATIVE_SENSITIVE.search(str(col)) and (series < 0).any():
             anomalies.append({"type": "valeurs_negatives_resultat", "severity": "warning", "column": str(col),
                               "count": int((series < 0).sum()),
-                              "message": f"{int((series < 0).sum())} valeur(s) négative(s) dans "
-                                         f"« {humanize(str(col))} »."})
+                              "message": f"{int((series < 0).sum())} negative value(s) in "
+                                         f"\"{humanize(str(col))}\"."})
         measured = NEGATIVE_SENSITIVE.search(str(col)) or is_money(str(col))
         if measured and len(series) >= MIN_ROWS_FOR_OUTLIERS:
             q1, q3 = series.quantile(0.25), series.quantile(0.75)
@@ -211,8 +217,8 @@ def dataframe_checks(df: pd.DataFrame, truncated: bool = False) -> list[Anomaly]
                     anomalies.append({
                         "type": "valeurs_aberrantes", "severity": "warning", "column": str(col),
                         "count": int(len(outliers)),
-                        "message": f"{len(outliers)} valeur(s) très éloignée(s) de la médiane pour "
-                                   f"« {humanize(str(col))} ».",
+                        "message": f"{len(outliers)} value(s) far from the median for "
+                                   f"\"{humanize(str(col))}\".",
                     })
     anomalies.extend(time_gap_checks(df))
     return anomalies
@@ -243,7 +249,7 @@ def time_gap_checks(df: pd.DataFrame) -> list[Anomaly]:
         return []
     names = ", ".join(format_month(p.to_timestamp()) for p in missing)
     return [{"type": "trou_temporel", "severity": "warning", "count": len(missing),
-             "message": f"Aucune donnée pour : {names}."}]
+             "message": f"No data for: {names}."}]
 
 
 def clarification_for_anomaly(anomaly: Anomaly) -> PendingClarification:
@@ -251,14 +257,14 @@ def clarification_for_anomaly(anomaly: Anomaly) -> PendingClarification:
     table, column = anomaly.get("table", ""), anomaly.get("column", "")
     return {
         "key": anomaly.get("key", anomaly["type"]),
-        "question": f"{anomaly['message']} Voulez-vous (A) les exclure, (B) les inclure, (C) les voir en détail ?",
+        "question": f"{anomaly['message']} Do you want to (A) exclude them, (B) include them, or (C) see them in detail?",
         "options": [
-            {"label": "Les exclure", "action": "regenerate",
-             "instruction": f"Exclure les valeurs négatives : ne garder que les lignes où {table}.{column} > 0."},
-            {"label": "Les inclure", "action": "continue", "instruction": ""},
-            {"label": "Les voir en détail", "action": "regenerate",
-             "instruction": f"Afficher le détail des lignes où {table}.{column} est négative "
-                            "(date, commande, produit, quantité, prix) au lieu du calcul demandé."},
+            {"label": "Exclude them", "action": "regenerate",
+             "instruction": f"Exclude negative values: only keep rows where {table}.{column} > 0."},
+            {"label": "Include them", "action": "continue", "instruction": ""},
+            {"label": "See them in detail", "action": "regenerate",
+             "instruction": f"Show the detail of the rows where {table}.{column} is negative "
+                            "(date, order, product, quantity, price) instead of the requested calculation."},
         ],
     }
 
@@ -274,34 +280,33 @@ def _label_column(df: pd.DataFrame, numeric_cols: list[str]) -> str | None:
 
 
 def value_phrase(column: str, value: float) -> str:
-    """« 1 234,50 € de chiffre d'affaires », « 228 unités vendues », « 12 commandes »…"""
+    """"€1,234.50 of revenue", "228 units sold", "12 orders"…"""
     name = column.lower()
     if is_money(column):
         label = humanize(column).split(" (")[0].lower()
-        return f"{format_number(value, True)} de {label}"
-    if "quantit" in name:
-        return f"{format_number(value)} unité(s)" + (" vendue(s)" if "vend" in name else "")
+        return f"{format_number(value, True)} of {label}"
+    if "quantit" in name or "quantity" in name:
+        return f"{format_number(value)} unit(s)" + (" sold" if "vend" in name or "sold" in name else "")
     if name.startswith("nombre_"):
-        return f"{format_number(value)} {name.removeprefix('nombre_').replace('_', ' ')}"
+        return f"{format_number(value)} {humanize(column).lower().removeprefix('number of ')}"
     return f"{format_number(value)} ({humanize(column).lower()})"
 
 
 def compute_facts(df: pd.DataFrame) -> list[str]:
     """Calcule des phrases factuelles (chiffres clés) à partir du résultat, sans interprétation."""
     if df.empty:
-        return ["Aucune ligne ne correspond à la demande."]
+        return ["No rows match the request."]
     numeric_cols = [str(c) for c in df.select_dtypes(include="number").columns
                     if not str(c).lower().endswith("id")]
     facts: list[str] = []
     if len(df) == 1 and len(df.columns) == 1 and numeric_cols:
         col = numeric_cols[0]
-        return [f"{humanize(col).split(' (')[0]} : {format_number(df[col].iloc[0], is_money(col))}."]
+        return [f"{humanize(col).split(' (')[0]}: {format_number(df[col].iloc[0], is_money(col))}."]
     if not numeric_cols:
-        return [f"Le résultat contient {len(df)} ligne(s)."]
+        return [f"The result contains {len(df)} row(s)."]
     value_col = numeric_cols[-1] if len(numeric_cols) > 1 and "nombre" in numeric_cols[0] else numeric_cols[0]
     money = is_money(value_col)
     label = humanize(value_col).split(" (")[0].lower()
-    the_label = ("l'" if label[0] in "aeiouyéèh" else "le ") + label
     date_col = find_date_column(df)
     series = df[value_col].astype(float)
     if date_col:
@@ -310,35 +315,34 @@ def compute_facts(df: pd.DataFrame) -> list[str]:
         ordered_values = [float(v) for v in ordered[value_col].tolist()]
         top = ordered.iloc[ordered_values.index(max(ordered_values))]
         low = ordered.iloc[ordered_values.index(min(ordered_values))]
-        facts.append(f"Sur {len(df)} période(s), de {format_month(first[date_col])} à {format_month(last[date_col])}, "
-                     f"le total est de {value_phrase(value_col, float(series.sum()))}.")
-        facts.append(f"Le plus haut niveau est atteint en {format_month(top[date_col])} "
-                     f"({format_number(top[value_col], money)}) et le plus bas en {format_month(low[date_col])} "
+        facts.append(f"Over {len(df)} period(s), from {format_month(first[date_col])} to "
+                     f"{format_month(last[date_col])}, the total is {value_phrase(value_col, float(series.sum()))}.")
+        facts.append(f"The highest level is in {format_month(top[date_col])} "
+                     f"({format_number(top[value_col], money)}) and the lowest in {format_month(low[date_col])} "
                      f"({format_number(low[value_col], money)}).")
         if float(first[value_col]) != 0:
             change = (float(last[value_col]) - float(first[value_col])) / abs(float(first[value_col]))
-            direction = "hausse" if change >= 0 else "baisse"
-            facts.append(f"Entre la première et la dernière période, {the_label} est en {direction} "
-                         f"de {abs(change):.0%}.")
+            direction = "up" if change >= 0 else "down"
+            facts.append(f"Between the first and last period, {label} is {direction} {abs(change):.0%}.")
         return facts
     label_col = _label_column(df, numeric_cols)
     if label_col:
         ordered = df.sort_values(value_col, ascending=False)
         total = float(series.sum())
         top = ordered.iloc[0]
-        facts.append(f"En tête : « {top[label_col]} » avec {value_phrase(value_col, float(top[value_col]))}.")
+        facts.append(f"Top: \"{top[label_col]}\" with {value_phrase(value_col, float(top[value_col]))}.")
         if len(df) >= 3:
-            podium = ", ".join(f"« {r[label_col]} »" for _, r in ordered.iloc[1:3].iterrows())
-            facts.append(f"Suivent {podium}.")
+            podium = ", ".join(f"\"{r[label_col]}\"" for _, r in ordered.iloc[1:3].iterrows())
+            facts.append(f"Followed by {podium}.")
         if total > 0 and len(df) > 1:
-            facts.append(f"Le premier représente {float(top[value_col]) / total:.0%} du total affiché "
-                         f"({format_number(total, money)}, {len(df)} éléments).")
+            facts.append(f"The first one accounts for {float(top[value_col]) / total:.0%} of the displayed total "
+                         f"({format_number(total, money)}, {len(df)} items).")
         if len(df) > 3:
             last = ordered.iloc[-1]
-            facts.append(f"Le dernier de la liste est « {last[label_col]} » "
+            facts.append(f"Last in the list is \"{last[label_col]}\" "
                          f"({format_number(last[value_col], money)}).")
         return facts
-    facts.append(f"Total : {value_phrase(value_col, float(series.sum()))} sur {len(df)} ligne(s).")
+    facts.append(f"Total: {value_phrase(value_col, float(series.sum()))} over {len(df)} row(s).")
     return facts
 
 

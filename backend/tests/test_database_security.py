@@ -102,6 +102,6 @@ def test_end_to_end_demo_questions_with_real_database() -> None:
 
     clarification = service.ask("e2e-2", "Quelle est la quantité totale vendue par produit l'année dernière ?")
     assert clarification["status"] == "needs_clarification"
-    assert "12 ligne(s)" in clarification["clarification"]["question"]
+    assert "12 row(s)" in clarification["clarification"]["question"]
     detail = service.clarify("e2e-2", "C")
     assert detail["status"] == "answer" and detail["row_count"] == 12

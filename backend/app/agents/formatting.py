@@ -1,4 +1,4 @@
-"""Utilitaires de formatage partagés (nombres, libellés français, conversion JSON)."""
+"""Utilitaires de formatage partagés (nombres, libellés anglais, conversion JSON)."""
 
 from __future__ import annotations
 
@@ -10,24 +10,34 @@ from typing import Any
 
 import pandas as pd
 
-MONEY_HINTS = ("chiffre", "montant", "prix", "ca", "panier", "revenu", "depense", "total_euros")
-MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre",
-        "octobre", "novembre", "décembre"]
+MONEY_HINTS = ("chiffre", "montant", "prix", "ca", "panier", "revenu", "depense", "total_euros",
+               "revenue", "amount", "price", "sales_value", "spent", "basket")
+MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
+          "October", "November", "December"]
 
+# Libellés anglais des noms de colonnes (français) du schéma de démonstration.
 LABELS = {
-    "chiffre_affaires": "Chiffre d'affaires",
-    "quantite_vendue": "Quantité vendue",
-    "quantite": "Quantité",
-    "nombre_commandes": "Nombre de commandes",
-    "nombre_clients": "Nombre de clients",
-    "nombre_paiements": "Nombre de paiements",
-    "montant_total": "Montant total",
-    "prix_unitaire": "Prix unitaire",
-    "date_commande": "Date de commande",
-    "moyen_paiement": "Moyen de paiement",
-    "categorie": "Catégorie",
-    "panier_moyen": "Panier moyen",
-    "commande_id": "N° de commande",
+    "chiffre_affaires": "Revenue",
+    "quantite_vendue": "Quantity sold",
+    "quantite": "Quantity",
+    "nombre_commandes": "Number of orders",
+    "nombre_clients": "Number of customers",
+    "nombre_paiements": "Number of payments",
+    "montant_total": "Total amount",
+    "montant": "Amount",
+    "prix_unitaire": "Unit price",
+    "prix": "Price",
+    "date_commande": "Order date",
+    "date_paiement": "Payment date",
+    "moyen_paiement": "Payment method",
+    "categorie": "Category",
+    "produit": "Product",
+    "client": "Customer",
+    "mois": "Month",
+    "panier_moyen": "Average basket",
+    "commande_id": "Order #",
+    "pays": "Country",
+    "ville": "City",
 }
 
 
@@ -38,25 +48,24 @@ def is_money(column: str) -> bool:
 
 
 def humanize(column: str) -> str:
-    """Libellé français lisible pour un nom de colonne."""
+    """Libellé anglais lisible pour un nom de colonne."""
     label = LABELS.get(column.lower(), column.replace("_", " ").strip().capitalize())
     return f"{label} (€)" if is_money(column) else label
 
 
 def format_number(value: float, money: bool = False) -> str:
-    """Format français : espace insécable pour les milliers, virgule décimale."""
+    """Format anglais : virgule pour les milliers, point décimal (€1,234.50)."""
     if value is None or (isinstance(value, float) and math.isnan(value)):
         return "—"
-    if float(value).is_integer() and not money:
-        text = f"{int(value):,}".replace(",", " ")
-    else:
-        text = f"{float(value):,.2f}".replace(",", " ").replace(".", ",")
-    return f"{text} €" if money else text
+    text = f"{int(value):,}" if float(value).is_integer() and not money else f"{float(value):,.2f}"
+    if money:
+        return f"-€{text[1:]}" if text.startswith("-") else f"€{text}"
+    return text
 
 
 def format_month(value: Any) -> str:
     ts = pd.Timestamp(value)
-    return f"{MOIS[ts.month - 1]} {ts.year}"
+    return f"{MONTHS[ts.month - 1]} {ts.year}"
 
 
 def to_jsonable(value: Any) -> Any:

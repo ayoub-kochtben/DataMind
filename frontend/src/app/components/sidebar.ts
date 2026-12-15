@@ -12,16 +12,16 @@ import { TableInfo } from '../models';
       <div class="brand__logo" aria-hidden="true">◆</div>
       <div>
         <div class="brand__name">DataMind AI</div>
-        <div class="brand__tag">Vos données, en français</div>
+        <div class="brand__tag">Your data, in plain English</div>
       </div>
     </div>
 
-    <button type="button" class="new" (click)="startNew()">＋ Nouvelle conversation</button>
+    <button type="button" class="new" (click)="startNew()">＋ New conversation</button>
 
     <section>
       <div class="section__head">
-        <h2>Tables de la base</h2>
-        <button type="button" class="icon" title="Recharger le schéma" aria-label="Recharger le schéma"
+        <h2>Database tables</h2>
+        <button type="button" class="icon" title="Reload schema" aria-label="Reload schema"
                 [disabled]="loading()" (click)="load(true)">↻</button>
       </div>
       @if (schemaError()) {
@@ -34,7 +34,7 @@ import { TableInfo } from '../models';
                     (click)="open.set(open() === t.name ? null : t.name)">
               <span>{{ t.name }}</span>
               @if (t.row_estimate) {
-                <span class="count">{{ t.row_estimate.toLocaleString('fr-FR') }}</span>
+                <span class="count">{{ t.row_estimate.toLocaleString('en-US') }}</span>
               }
             </button>
             @if (open() === t.name) {
@@ -44,7 +44,7 @@ import { TableInfo } from '../models';
               <ul class="columns">
                 @for (c of t.columns; track c.name) {
                   <li [class.masked]="c.masked">
-                    <span>{{ c.name }}@if (c.primary_key) { <b title="Clé primaire">🔑</b> }@if (c.masked) { <b title="Colonne sensible masquée">🔒</b> }</span>
+                    <span>{{ c.name }}@if (c.primary_key) { <b title="Primary key">🔑</b> }@if (c.masked) { <b title="Sensitive column (masked)">🔒</b> }</span>
                     <span class="type">{{ c.foreign_key ? '→ ' + c.foreign_key : c.type.toLowerCase() }}</span>
                   </li>
                 }
@@ -56,9 +56,9 @@ import { TableInfo } from '../models';
     </section>
 
     <section class="history">
-      <h2>Questions récentes</h2>
+      <h2>Recent questions</h2>
       @if (!store.questions().length) {
-        <p class="muted">Vos questions apparaîtront ici.</p>
+        <p class="muted">Your questions will appear here.</p>
       }
       <ul>
         @for (q of store.questions(); track q) {
@@ -92,7 +92,7 @@ export class Sidebar implements OnInit {
       this.tables.set(await this.api.schema(refresh));
       this.schemaError.set(null);
     } catch (error) {
-      this.schemaError.set(error instanceof Error ? error.message : 'Schéma indisponible.');
+      this.schemaError.set(error instanceof Error ? error.message : 'Schema unavailable.');
     } finally {
       this.loading.set(false);
     }

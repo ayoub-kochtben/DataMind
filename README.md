@@ -1,6 +1,6 @@
 # DataMind AI
 
-Posez vos questions à votre base PostgreSQL **en français**, sans écrire de SQL.
+Posez vos questions à votre base PostgreSQL **en anglais** (le français est aussi compris), sans écrire de SQL. L'interface et les réponses sont en anglais.
 DataMind AI comprend la question, lit le schéma, génère une requête SQL, l'exécute directement (sans étape de validation, écriture autorisée), contrôle la qualité des données, puis répond avec une explication simple, un graphique interactif et un tableau exportable.
 
 ![Flux](https://img.shields.io/badge/LangGraph-multi--agents-4f46e5) ![Python](https://img.shields.io/badge/Python-3.11%2B-blue) ![Angular](https://img.shields.io/badge/Angular-21-red)

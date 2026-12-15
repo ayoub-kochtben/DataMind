@@ -62,7 +62,7 @@ def test_clarify_without_pending_returns_409(client: TestClient) -> None:
 
 def test_validation_errors_are_readable(client: TestClient) -> None:
     response = client.post("/api/ask", json={"question": ""})
-    assert response.status_code == 422 and "Requête invalide" in response.json()["detail"]
+    assert response.status_code == 422 and "Invalid request" in response.json()["detail"]
 
 
 def test_schema_endpoints(client: TestClient) -> None:
@@ -95,7 +95,7 @@ def test_stream_endpoint_emits_sse(client: TestClient) -> None:
                                                         "conversation_id": "api-3"}) as response:
         text = "".join(response.iter_text())
     assert "event: progress" in text and "event: result" in text
-    assert "Je lis le schéma" in text
+    assert "Reading the database schema" in text
 
 
 def test_clarify_stream(client: TestClient) -> None:

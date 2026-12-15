@@ -3,19 +3,29 @@ import { Component, computed, input, output, signal } from '@angular/core';
 import { AskResponse } from '../models';
 import { PlotlyChart } from './plotly-chart';
 
+/** English labels for the demo schema's French column names (other names are humanized). */
 const LABELS: Record<string, string> = {
-  chiffre_affaires: "Chiffre d'affaires",
-  quantite_vendue: 'Quantité vendue',
-  quantite: 'Quantité',
-  panier_moyen: 'Panier moyen',
-  date_paiement: 'Date de paiement',
-  nombre_commandes: 'Nombre de commandes',
-  nombre_clients: 'Nombre de clients',
-  categorie: 'Catégorie',
-  moyen_paiement: 'Moyen de paiement',
-  date_commande: 'Date de commande',
-  prix_unitaire: 'Prix unitaire',
-  commande_id: 'N° de commande',
+  chiffre_affaires: 'Revenue',
+  quantite_vendue: 'Quantity sold',
+  quantite: 'Quantity',
+  panier_moyen: 'Average basket',
+  date_paiement: 'Payment date',
+  nombre_commandes: 'Number of orders',
+  nombre_clients: 'Number of customers',
+  nombre_paiements: 'Number of payments',
+  categorie: 'Category',
+  produit: 'Product',
+  client: 'Customer',
+  mois: 'Month',
+  montant: 'Amount',
+  moyen_paiement: 'Payment method',
+  date_commande: 'Order date',
+  prix_unitaire: 'Unit price',
+  prix: 'Price',
+  commande_id: 'Order #',
+  pays: 'Country',
+  ville: 'City',
+  nom: 'Name',
 };
 
 const PREVIEW_ROWS = 10;
@@ -30,33 +40,33 @@ export function formatCell(value: unknown, column: string): string {
     return '—';
   }
   if (typeof value === 'number') {
-    const money = /chiffre|montant|prix|panier/.test(column);
-    const text = value.toLocaleString('fr-FR', {
+    const money = /chiffre|montant|prix|panier|revenue|amount|price|total/.test(column);
+    const text = value.toLocaleString('en-US', {
       minimumFractionDigits: money ? 2 : 0,
       maximumFractionDigits: 2,
     });
-    return money ? `${text} €` : text;
+    return money ? `€${text}` : text;
   }
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value)) {
     const date = new Date(value);
-    if (column === 'mois') {
-      return date.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+    if (column === 'mois' || column === 'month') {
+      return date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
     }
-    return date.toLocaleDateString('fr-FR');
+    return date.toLocaleDateString('en-US');
   }
   return String(value);
 }
 
-/** Construit un CSV compatible Excel (séparateur « ; », BOM UTF-8). */
+/** Builds an Excel-friendly CSV (comma separator, UTF-8 BOM). */
 export function toCsv(columns: string[], rows: Record<string, unknown>[]): string {
   const escape = (value: unknown): string => {
     if (value === null || value === undefined) {
       return '';
     }
-    const text = typeof value === 'number' ? String(value).replace('.', ',') : String(value);
-    return /[";\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+    const text = String(value);
+    return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
   };
-  const lines = [columns.map(escape).join(';'), ...rows.map((row) => columns.map((c) => escape(row[c])).join(';'))];
+  const lines = [columns.map(escape).join(','), ...rows.map((row) => columns.map((c) => escape(row[c])).join(','))];
   return '﻿' + lines.join('\r\n');
 }
 

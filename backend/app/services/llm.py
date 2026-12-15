@@ -30,12 +30,12 @@ class LLMError(RuntimeError):
 
 
 class SqlGeneration(BaseModel):
-    sql: str = Field(description="Une unique requête SELECT PostgreSQL")
-    explication_courte: str = Field(description="Une phrase en français simple")
+    sql: str = Field(description="A single PostgreSQL statement")
+    explication_courte: str = Field(description="One plain-English sentence")
 
 
 class AnalysisText(BaseModel):
-    explication: str = Field(description="Explication en français simple, 2 à 5 phrases")
+    explication: str = Field(description="Plain-English explanation, 2 to 5 sentences")
 
 
 @dataclass
@@ -109,18 +109,18 @@ class AnthropicProvider(LLMProvider):
                 **kwargs,
             )
         except anthropic.AuthenticationError as error:
-            raise LLMError("Le service d'IA n'est pas configuré (clé API invalide ou absente).") from error
+            raise LLMError("The AI service is not configured (missing or invalid API key).") from error
         except anthropic.RateLimitError as error:
-            raise LLMError("Le service d'IA est momentanément saturé, réessayez dans un instant.") from error
+            raise LLMError("The AI service is busy right now, please try again in a moment.") from error
         except anthropic.APIStatusError as error:
             logger.error("Erreur API LLM %s : %s", error.status_code, error.message)
-            raise LLMError("Le service d'IA a renvoyé une erreur.") from error
+            raise LLMError("The AI service returned an error.") from error
         except anthropic.APIConnectionError as error:
-            raise LLMError("Impossible de joindre le service d'IA.") from error
+            raise LLMError("Cannot reach the AI service.") from error
         if response.stop_reason == "refusal":
-            raise LLMError("Le service d'IA a refusé de traiter cette demande.")
+            raise LLMError("The AI service declined to process this request.")
         if response.parsed_output is None:
-            raise LLMError("Réponse du service d'IA illisible.")
+            raise LLMError("Unreadable response from the AI service.")
         return response.parsed_output
 
     def generate_sql(self, request: SqlRequest) -> SqlGeneration:
@@ -162,20 +162,26 @@ def normalize(text: str) -> str:
     return "".join(ch for ch in text if not unicodedata.combining(ch)).replace("’", "'")
 
 
-_NUMBERS = {"un": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "douze": 12, "dix": 10}
+_NUMBERS = {"un": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "douze": 12, "dix": 10,
+            "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "twelve": 12, "ten": 10}
+_NUM = "|".join(["\\d+", *_NUMBERS])
+
+
+def _has(text: str, *words: str) -> bool:
+    return any(w in text for w in words)
 
 
 class MockProvider(LLMProvider):
-    """Traduit les questions courantes du schéma e-commerce de démonstration, sans appel réseau."""
+    """Traduit les questions courantes (anglais ou français) du schéma de démonstration, sans appel réseau."""
 
     name = "mock"
 
     def generate_sql(self, request: SqlRequest) -> SqlGeneration:
         q = normalize(request.question)
         ctx = normalize(" ".join([request.question, *request.instructions]))
-        exclude_negative = "exclure" in ctx and "negati" in ctx
+        exclude_negative = _has(ctx, "exclure", "exclude") and "negati" in ctx
         detail_negative = ("detail" in ctx and "negati" in ctx) or (
-            "negati" in q and any(w in q for w in ("quel", "liste", "montre", "affiche")))
+            "negati" in q and _has(q, "quel", "liste", "montre", "affiche", "show", "list", "which"))
         measure = self._measure_for(q, request.instructions)
         period = self._period(q)
         status = "c.statut <> 'annulee'"
@@ -186,9 +192,10 @@ class MockProvider(LLMProvider):
                 "SELECT c.date_commande, c.id AS commande_id, p.nom AS produit, lc.quantite, lc.prix_unitaire\n"
                 "FROM lignes_commande lc JOIN commandes c ON c.id = lc.commande_id\n"
                 "JOIN produits p ON p.id = lc.produit_id\nWHERE lc.quantite < 0\nORDER BY c.date_commande"),
-                explication_courte="Liste des lignes de commande dont la quantité est négative.")
+                explication_courte="Order lines with a negative quantity.")
 
-        if "client" in q and any(w in q for w in ("meilleur", "top", "plus gros", "plus depens", "fidele")):
+        if _has(q, "client", "customer") and _has(q, "meilleur", "top", "plus gros", "plus depens", "fidele",
+                                                   "best", "biggest", "loyal"):
             n = self._top_n(q, 10)
             where = " AND ".join(f for f in filters if not f.startswith("lc."))
             return SqlGeneration(sql=(
@@ -196,9 +203,10 @@ class MockProvider(LLMProvider):
                 "       ROUND(SUM(c.montant_total), 2) AS chiffre_affaires\n"
                 "FROM commandes c JOIN clients cl ON cl.id = c.client_id\n"
                 f"WHERE {where}\nGROUP BY cl.id, cl.prenom, cl.nom\nORDER BY chiffre_affaires DESC\nLIMIT {n}"),
-                explication_courte=f"Les {n} clients ayant généré le plus de chiffre d'affaires.")
+                explication_courte=f"The {n} customers who generated the most revenue.")
 
-        if any(w in q for w in ("evolu", "mois par mois", "mensuel", "par mois", "tendance")):
+        if _has(q, "evolu", "mois par mois", "mensuel", "par mois", "tendance", "trend", "month by month",
+                "monthly", "per month"):
             if measure == "quantite":
                 select, joins = "SUM(lc.quantite) AS quantite_vendue", " JOIN lignes_commande lc ON lc.commande_id = c.id"
             else:
@@ -207,9 +215,9 @@ class MockProvider(LLMProvider):
             return SqlGeneration(sql=(
                 f"SELECT DATE_TRUNC('month', c.date_commande)::date AS mois, {select}\n"
                 f"FROM commandes c{joins}\nWHERE {' AND '.join(filters)}\nGROUP BY 1\nORDER BY 1"),
-                explication_courte="Évolution mensuelle des ventes.")
+                explication_courte="Monthly sales trend.")
 
-        if "categor" in q or "repartition" in q:
+        if _has(q, "categor", "repartition", "breakdown", "distribution", "share"):
             value = {"quantite": "SUM(lc.quantite) AS quantite_vendue",
                      "commandes": "COUNT(DISTINCT c.id) AS nombre_commandes"}.get(
                 measure, "ROUND(SUM(lc.quantite * lc.prix_unitaire), 2) AS chiffre_affaires")
@@ -218,9 +226,9 @@ class MockProvider(LLMProvider):
                 "FROM lignes_commande lc JOIN commandes c ON c.id = lc.commande_id\n"
                 "JOIN produits p ON p.id = lc.produit_id JOIN categories cat ON cat.id = p.categorie_id\n"
                 f"WHERE {' AND '.join(filters)}\nGROUP BY cat.nom\nORDER BY 2 DESC"),
-                explication_courte="Répartition des ventes par catégorie.")
+                explication_courte="Sales breakdown by category.")
 
-        if "produit" in q or "vendu" in q or "article" in q:
+        if _has(q, "produit", "vendu", "article", "product", "selling", "sold", "item"):
             n = self._top_n(q, 10)
             value = ("ROUND(SUM(lc.quantite * lc.prix_unitaire), 2) AS chiffre_affaires" if measure == "chiffre"
                      else "SUM(lc.quantite) AS quantite_vendue")
@@ -229,43 +237,45 @@ class MockProvider(LLMProvider):
                 "FROM lignes_commande lc JOIN commandes c ON c.id = lc.commande_id\n"
                 "JOIN produits p ON p.id = lc.produit_id\n"
                 f"WHERE {' AND '.join(filters)}\nGROUP BY p.nom\nORDER BY 2 DESC\nLIMIT {n}"),
-                explication_courte="Classement des produits selon les ventes.")
+                explication_courte="Products ranked by sales.")
 
-        if "paiement" in q or "methode" in q or "moyen" in q:
+        if _has(q, "paiement", "methode", "moyen", "payment", "method"):
             return SqlGeneration(sql=(
                 "SELECT methode AS moyen_paiement, COUNT(*) AS nombre_paiements, ROUND(SUM(montant), 2) AS montant\n"
                 "FROM paiements WHERE statut = 'valide' GROUP BY methode ORDER BY montant DESC"),
-                explication_courte="Répartition des paiements par moyen de paiement.")
+                explication_courte="Payments by payment method.")
 
-        if any(w in q for w in ("pays", "ville")):
-            col = "pays" if "pays" in q else "ville"
+        if _has(q, "pays", "ville", "country", "countries", "city", "cities"):
+            col = "pays" if _has(q, "pays", "countr") else "ville"
             return SqlGeneration(sql=(
                 f"SELECT {col}, COUNT(*) AS nombre_clients FROM clients GROUP BY {col} ORDER BY 2 DESC LIMIT 15"),
-                explication_courte=f"Nombre de clients par {col}.")
+                explication_courte="Number of customers by " + ("country." if col == "pays" else "city."))
 
-        if "combien" in q and "commande" in q:
+        if _has(q, "combien", "how many") and _has(q, "commande", "order"):
             where = " AND ".join(f for f in filters if not f.startswith("lc."))
             return SqlGeneration(sql=f"SELECT COUNT(*) AS nombre_commandes FROM commandes c WHERE {where}",
-                                 explication_courte="Nombre de commandes.")
+                                 explication_courte="Number of orders.")
 
-        if any(w in q for w in ("chiffre d'affaires", "ca total", "total des ventes", "panier moyen")):
+        if _has(q, "chiffre d'affaires", "ca total", "total des ventes", "panier moyen", "revenue",
+                "total sales", "average basket", "average order"):
             where = " AND ".join(f for f in filters if not f.startswith("lc."))
-            agg = "AVG" if "moyen" in q else "SUM"
+            agg = "AVG" if _has(q, "moyen", "average") else "SUM"
             alias = "panier_moyen" if agg == "AVG" else "chiffre_affaires"
             return SqlGeneration(sql=f"SELECT ROUND({agg}(c.montant_total), 2) AS {alias} FROM commandes c WHERE {where}",
-                                 explication_courte="Calcul du chiffre d'affaires.")
+                                 explication_courte="Revenue calculation.")
 
-        raise LLMError("En mode démonstration (sans IA), je ne sais pas encore répondre à cette question. "
-                       "Essayez une des questions d'exemple ou configurez un fournisseur LLM.")
+        raise LLMError("In demo mode (no AI), I can't answer this question yet. "
+                       "Try one of the example questions or configure an LLM provider.")
 
     @staticmethod
     def _measure_in(text: str) -> str | None:
         text = f" {text} "
-        if any(w in text for w in ("chiffre", " ca ", "montant", "euros", "revenu")):
+        if _has(text, "chiffre", " ca ", "montant", "euros", "revenu", "amount"):
             return "chiffre"
-        if any(w in text for w in ("quantit", "unites", "plus vendu", "nombre d'articles")):
+        if _has(text, "quantit", "unites", "units", "plus vendu", "nombre d'articles", "best-selling",
+                "best selling", "most sold"):
             return "quantite"
-        if "nombre de commandes" in text:
+        if _has(text, "nombre de commandes", "number of orders"):
             return "commandes"
         return None
 
@@ -276,18 +286,19 @@ class MockProvider(LLMProvider):
 
     @staticmethod
     def _period(q: str) -> str | None:
-        match = re.search(r"(\d+|un|deux|trois|quatre|cinq|six|douze)\s+derniers\s+mois", q)
+        match = (re.search(rf"({_NUM})\s+derniers\s+mois", q)
+                 or re.search(rf"(?:last|past)\s+({_NUM})\s+months", q))
         if match:
             raw = match.group(1)
             months = int(raw) if raw.isdigit() else _NUMBERS[raw]
             return f"c.date_commande >= CURRENT_DATE - INTERVAL '{months} months'"
-        if "dernier mois" in q or "mois dernier" in q:
+        if _has(q, "dernier mois", "mois dernier", "last month", "past month"):
             return "c.date_commande >= CURRENT_DATE - INTERVAL '1 month'"
-        if "cette annee" in q or "annee en cours" in q:
+        if _has(q, "cette annee", "annee en cours", "this year", "current year"):
             return "EXTRACT(YEAR FROM c.date_commande) = EXTRACT(YEAR FROM CURRENT_DATE)"
-        if "annee derniere" in q or "annee precedente" in q or "l'an dernier" in q:
+        if _has(q, "annee derniere", "annee precedente", "l'an dernier", "last year", "previous year"):
             return "EXTRACT(YEAR FROM c.date_commande) = EXTRACT(YEAR FROM CURRENT_DATE) - 1"
-        if "ce mois" in q:
+        if _has(q, "ce mois", "this month"):
             return "DATE_TRUNC('month', c.date_commande) = DATE_TRUNC('month', CURRENT_DATE)"
         return None
 
@@ -298,8 +309,8 @@ class MockProvider(LLMProvider):
 
     def explain(self, request: AnalysisRequest) -> str:
         if request.row_count == 0:
-            text = ("Je n'ai trouvé aucune donnée correspondant à votre question. "
-                    "Essayez d'élargir la période ou de reformuler.")
+            text = ("I didn't find any data matching your question. "
+                    "Try widening the period or rephrasing.")
         else:
             text = " ".join(request.facts)
         return text  # les avertissements sont affichés séparément par l'interface
