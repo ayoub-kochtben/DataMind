@@ -58,7 +58,21 @@ import { TableInfo } from '../models';
     </section>
 
     <section class="history">
-      <h2>Recent questions</h2>
+      <div class="section__head">
+        <h2>Recent questions</h2>
+        @if (store.hasHistory() && !confirmClear()) {
+          <button type="button" class="clear" [disabled]="store.busy()" (click)="confirmClear.set(true)">Clear history</button>
+        }
+      </div>
+      @if (confirmClear()) {
+        <div class="confirm" role="alertdialog" aria-label="Confirm clearing history">
+          <p>Delete all previous conversations?</p>
+          <div class="confirm__actions">
+            <button type="button" class="confirm__no" (click)="confirmClear.set(false)">Cancel</button>
+            <button type="button" class="confirm__yes" (click)="clearHistory()">Clear</button>
+          </div>
+        </div>
+      }
       @if (!store.questions().length) {
         <p class="muted">Your questions will appear here.</p>
       }
@@ -85,6 +99,7 @@ export class Sidebar implements OnInit {
   readonly open = signal<string | null>(null);
   readonly loading = signal(false);
   readonly schemaError = signal<string | null>(null);
+  readonly confirmClear = signal(false);
 
   ngOnInit(): void {
     void this.load(false);
@@ -100,6 +115,12 @@ export class Sidebar implements OnInit {
     } finally {
       this.loading.set(false);
     }
+  }
+
+  async clearHistory(): Promise<void> {
+    this.confirmClear.set(false);
+    await this.store.clearHistory();
+    this.closeRequested.emit();
   }
 
   startNew(): void {

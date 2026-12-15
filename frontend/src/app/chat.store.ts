@@ -5,6 +5,7 @@ import { AskResponse, ChatMessage, StreamEvent } from './models';
 
 const STORAGE_KEY = 'datamind.conversation';
 const HISTORY_KEY = 'datamind.questions';
+const CONVERSATIONS_KEY = 'datamind.conversations';
 
 function newConversationId(): string {
   return crypto.randomUUID().replaceAll('-', '');
@@ -20,6 +21,7 @@ export class ChatStore {
   readonly messages = signal<ChatMessage[]>([]);
   readonly busy = signal(false);
   readonly questions = signal<string[]>(JSON.parse(localStorage.getItem(HISTORY_KEY) ?? '[]') as string[]);
+  readonly hasHistory = computed(() => this.questions().length > 0 || this.messages().length > 0);
   readonly awaitingClarification = computed(() => {
     const last = this.messages().at(-1);
     return last?.role === 'assistant' && last.response.status === 'needs_clarification' && !last.answered;
@@ -35,6 +37,7 @@ export class ChatStore {
       return;
     }
     this.rememberQuestion(text);
+    this.rememberConversation(this.conversationId());
     this.push({ id: this.nextId++, role: 'user', text });
     await this.run((onEvent) => this.api.ask(text, this.conversationId(), onEvent));
   }
@@ -54,6 +57,27 @@ export class ChatStore {
     this.conversationId.set(newConversationId());
     localStorage.setItem(STORAGE_KEY, this.conversationId());
     this.messages.set([]);
+  }
+
+  /** Efface toutes les conversations : questions récentes, messages affichés et mémoire du serveur. */
+  async clearHistory(): Promise<void> {
+    const ids = new Set<string>([...this.conversationIds(), this.conversationId()]);
+    await Promise.allSettled([...ids].map((id) => this.api.clearConversation(id)));
+    localStorage.removeItem(HISTORY_KEY);
+    localStorage.removeItem(CONVERSATIONS_KEY);
+    this.questions.set([]);
+    this.newConversation();
+  }
+
+  private conversationIds(): string[] {
+    return JSON.parse(localStorage.getItem(CONVERSATIONS_KEY) ?? '[]') as string[];
+  }
+
+  private rememberConversation(id: string): void {
+    const ids = this.conversationIds();
+    if (!ids.includes(id)) {
+      localStorage.setItem(CONVERSATIONS_KEY, JSON.stringify([...ids, id].slice(-50)));
+    }
   }
 
   private async run(call: (onEvent: (event: StreamEvent) => void) => Promise<AskResponse>): Promise<void> {

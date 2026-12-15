@@ -289,6 +289,12 @@ class DataMindService:
                     yield {"type": "progress", "step": node, "message": PROGRESS_MESSAGES[node]}
         yield {"type": "result", "data": self.response(conversation_id)}
 
+    def forget(self, conversation_id: str) -> None:
+        """Supprime l'état mémorisé (checkpoints) d'une conversation."""
+        checkpointer = self.graph.checkpointer
+        if checkpointer is not None and hasattr(checkpointer, "delete_thread"):
+            checkpointer.delete_thread(conversation_id)
+
     def pending(self, conversation_id: str) -> bool:
         snapshot = self.graph.get_state(self._config(conversation_id))
         return bool(snapshot.next) and "ask_user" in snapshot.next

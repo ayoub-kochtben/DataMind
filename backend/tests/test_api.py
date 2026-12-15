@@ -120,3 +120,13 @@ def test_cors_only_allows_configured_origins(client: TestClient) -> None:
     denied = client.options("/api/ask", headers={"Origin": "http://evil.example",
                                                  "Access-Control-Request-Method": "POST"})
     assert "access-control-allow-origin" not in denied.headers
+
+
+def test_clear_history_forgets_conversation(client: TestClient) -> None:
+    client.post("/api/ask", json={"question": "Répartition des ventes par catégorie ?", "conversation_id": "api-clear"})
+    assert client.get("/api/history/api-clear").json()["messages"]
+    assert client.delete("/api/history/api-clear").status_code == 204
+    assert client.get("/api/history/api-clear").json()["messages"] == []
+    # l'état du graphe est oublié : plus de clarification en attente
+    assert client.post("/api/clarify", json={"conversation_id": "api-clear", "answer": "A"}).status_code == 409
+    assert client.delete("/api/history/inconnue").status_code == 204

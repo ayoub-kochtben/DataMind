@@ -75,6 +75,11 @@ export class ApiService {
     return response.status === 204 ? null : response.json();
   }
 
+  /** Efface une conversation côté serveur (messages et mémoire). */
+  async clearConversation(conversationId: string): Promise<void> {
+    await this.json(`/history/${encodeURIComponent(conversationId)}`, 'DELETE');
+  }
+
   async health(): Promise<HealthInfo | null> {
     try {
       const response = await fetch(`${this.base}/health`);

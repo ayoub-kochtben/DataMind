@@ -55,6 +55,9 @@ class ConversationStore:
     def get(self, conversation_id: str) -> list[dict[str, Any]]:
         return list(self._messages.get(conversation_id, []))
 
+    def clear(self, conversation_id: str) -> None:
+        self._messages.pop(conversation_id, None)
+
 
 _service: DataMindService | None = None
 store = ConversationStore()
@@ -175,6 +178,15 @@ def refresh_schema() -> SchemaResponse:
 def history(conversation_id: str) -> HistoryResponse:
     """Historique de la conversation."""
     return HistoryResponse(conversation_id=conversation_id, messages=store.get(conversation_id))
+
+
+@router.delete("/history/{conversation_id}", status_code=204)
+def clear_history(conversation_id: str) -> None:
+    """Efface une conversation : messages, état du graphe et choix de clarification mémorisés."""
+    with store.lock(conversation_id):
+        store.clear(conversation_id)
+        get_service().forget(conversation_id)
+    logger.info("Conversation %s effacée", conversation_id)
 
 
 @router.get("/health", response_model=HealthResponse)
