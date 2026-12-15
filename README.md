@@ -1,7 +1,7 @@
 # DataMind AI
 
 Posez vos questions à votre base PostgreSQL **en français**, sans écrire de SQL.
-DataMind AI comprend la question, lit le schéma, génère une requête `SELECT` sûre, l'exécute avec un rôle en lecture seule, contrôle la qualité des données, puis répond avec une explication simple, un graphique interactif et un tableau exportable.
+DataMind AI comprend la question, lit le schéma, génère une requête SQL, l'exécute directement (sans étape de validation) avec un rôle en lecture seule, contrôle la qualité des données, puis répond avec une explication simple, un graphique interactif et un tableau exportable.
 
 ![Flux](https://img.shields.io/badge/LangGraph-multi--agents-4f46e5) ![Python](https://img.shields.io/badge/Python-3.11%2B-blue) ![Angular](https://img.shields.io/badge/Angular-21-red)
 
@@ -53,9 +53,7 @@ Les choix de clarification sont mémorisés pour la conversation (bouton « Nouv
 Question ─► Schema Agent ─► contrôle d'ambiguïté ──(ambiguë)──► pause : question à l'utilisateur
                                    │                                     │ réponse
                                    ▼                                     ▼
-                              SQL Agent ◄──(refus / erreur SQL, 3 essais max)──┐
-                                   ▼                                           │
-                           Validation Agent ───────────────────────────────────┤
+                              SQL Agent ◄──(erreur SQL, 3 essais max)──────────┐
                                    ▼                                           │
                     Exécution (rôle lecture seule, READ ONLY, timeout) ────────┘
                                    ▼
@@ -67,7 +65,7 @@ Question ─► Schema Agent ─► contrôle d'ambiguïté ──(ambiguë)─�
 - **Orchestration** : LangGraph (`backend/app/graph/workflow.py`), état typé (`models/state.py`), arêtes conditionnelles, `interrupt()` + checkpointer pour la pause/reprise.
 - **Schema Agent** : introspection SQLAlchemy (tables, types, PK/FK, exemples de valeurs), cache rafraîchissable, sélection des tables pertinentes si la base est grande.
 - **SQL Agent** : sortie structurée `{sql, explication_courte}`, prompts dans `backend/app/prompts/`.
-- **Validation Agent** : `sqlglot` (pas de regex) — un seul `SELECT`/CTE, mots-clés et nœuds d'écriture interdits, fonctions dangereuses (`pg_*`, `lo_*`, `dblink*`…), commentaires, tables/colonnes inexistantes, colonnes sensibles, `LIMIT` forcé, `EXPLAIN` pour les requêtes trop coûteuses.
+- **Validation Agent** : retiré du graphe à la demande — le SQL généré est exécuté tel quel. Le module `agents/validation_agent.py` (sqlglot) reste disponible et testé si on veut le rebrancher.
 - **Analysis Agent** : faits chiffrés calculés en Pandas (le LLM ne fait que les reformuler), contrôles de qualité, détection d'ambiguïtés.
 - **Visualization Agent** : barres, courbe, camembert (≤ 6 parts), indicateur, tableau ou « pas de graphique » ; spécification Plotly JSON avec libellés français.
 
@@ -90,7 +88,9 @@ Question ─► Schema Agent ─► contrôle d'ambiguïté ──(ambiguë)─�
 5. Anti-injection de prompt : données de la base délimitées, nettoyées et explicitement traitées comme des données.
 6. Journal d'audit (`datamind.audit`) : chaque requête générée, son statut de validation et sa durée.
 7. CORS restreint (`CORS_ORIGINS`) ; en Docker l'interface appelle l'API en même origine via nginx.
-8. Colonnes sensibles (`SENSITIVE_COLUMNS`, ex. `email,telephone`) : refusées par la validation, masquées dans le schéma et dans les résultats.
+8. Colonnes sensibles (`SENSITIVE_COLUMNS`, ex. `email,telephone`) : masquées dans le schéma et dans les résultats.
+
+> Sans Validation Agent, toute requête générée est envoyée à PostgreSQL. Les écritures restent impossibles grâce au rôle en lecture seule et aux transactions `READ ONLY` (points 1 et 2).
 
 ---
 

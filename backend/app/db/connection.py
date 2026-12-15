@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
@@ -57,8 +58,12 @@ def run_select(sql: str, max_rows: int | None = None, engine: Engine | None = No
     with engine.connect() as conn, conn.begin():
         conn.execute(text("SET TRANSACTION READ ONLY"))
         result = conn.execute(text(sql))
-        columns = list(result.keys())
-        rows = result.fetchmany(max_rows + 1)
+        if not result.returns_rows:  # instruction sans résultat (aucune validation en amont)
+            columns: list[str] = []
+            rows: Sequence[Any] = []
+        else:
+            columns = list(result.keys())
+            rows = result.fetchmany(max_rows + 1)
     duration_ms = (time.perf_counter() - started) * 1000
     truncated = len(rows) > max_rows
     rows = rows[:max_rows]

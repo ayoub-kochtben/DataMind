@@ -16,7 +16,6 @@ from app.agents import analysis_agent, viz_agent
 from app.agents.formatting import dataframe_to_records, records_to_dataframe
 from app.agents.schema_agent import SchemaCatalog, build_schema_context, schema_cache, select_relevant_tables
 from app.agents.sql_agent import run_sql_agent
-from app.agents.validation_agent import explain_cost, validate_sql
 from app.config import get_settings
 from app.db import connection
 from app.models.state import AgentState, ClarificationOption, PendingClarification
@@ -29,7 +28,6 @@ PROGRESS_MESSAGES = {
     "read_schema": "Je lis le schéma de la base…",
     "check_question": "Je vérifie que la question est claire…",
     "generate_sql": "Je rédige la requête…",
-    "validate_sql": "Je vérifie que la requête est sûre…",
     "execute_sql": "J'interroge la base de données…",
     "check_data": "Je contrôle la qualité des données…",
     "ask_user": "J'ai besoin d'une précision…",
@@ -50,8 +48,6 @@ class Dependencies:
     catalog_provider: Callable[[], SchemaCatalog] = schema_cache.get
     run_select: Callable[[str], connection.QueryResult] = field(default=lambda sql: connection.run_select(sql))
     run_scalar: Callable[[str], Any] = field(default=lambda sql: connection.run_scalar(sql))
-    check_cost: bool = True
-    max_cost: float = 5_000_000.0
 
 
 def _progress(state: AgentState, node: str) -> list[str]:
@@ -96,36 +92,9 @@ def build_workflow(deps: Dependencies | None = None, checkpointer: Any | None = 
         return {"sql_query": generation.sql, "sql_explanation": generation.explication_courte, "error": None,
                 "progress": _progress(state, "generate_sql")}
 
-    def after_generate(state: AgentState) -> Literal["validate_sql", "__end__"]:
-        return "__end__" if state.get("error") else "validate_sql"
-
-    # -------------------------------------------------------- Validation Agent
-    def validate(state: AgentState) -> dict[str, Any]:
-        outcome = validate_sql(state.get("sql_query"), deps.catalog_provider(), settings.sql_max_rows,
-                               settings.sensitive_column_set)
-        reasons = list(outcome.reasons)
-        if outcome.is_safe and outcome.sql and deps.check_cost:
-            refusal = explain_cost(outcome.sql, deps.max_cost)
-            if refusal:
-                reasons.append(refusal)
-        is_safe = outcome.is_safe and not reasons
-        audit_logger.info("validation sql=%r safe=%s reasons=%s", state.get("sql_query"), is_safe, reasons)
-        update: dict[str, Any] = {"validation": {"is_safe": is_safe, "reasons": reasons},
-                                  "progress": _progress(state, "validate_sql")}
-        if is_safe:
-            update.update(sql_query=outcome.sql, feedback=None)
-        else:
-            retry = state.get("retry_count", 0) + 1
-            update.update(retry_count=retry, feedback="; ".join(reasons))
-            if retry >= settings.sql_max_retries:
-                update["error"] = ("Je n'ai pas réussi à formuler une requête sûre pour cette question. "
-                                   "Pouvez-vous la reformuler plus simplement ?")
-        return update
-
-    def after_validate(state: AgentState) -> Literal["execute_sql", "generate_sql", "__end__"]:
-        if state["validation"]["is_safe"]:
-            return "execute_sql"
-        return "__end__" if state.get("error") else "generate_sql"
+    def after_generate(state: AgentState) -> Literal["execute_sql", "__end__"]:
+        # Pas de Validation Agent : le SQL généré est exécuté tel quel.
+        return "__end__" if state.get("error") else "execute_sql"
 
     # --------------------------------------------------------------- Exécution
     def execute(state: AgentState) -> dict[str, Any]:
@@ -136,7 +105,7 @@ def build_workflow(deps: Dependencies | None = None, checkpointer: Any | None = 
         except Exception as error:  # noqa: BLE001 - toute erreur SQL est renvoyée au SQL Agent
             duration = (time.perf_counter() - started) * 1000
             message = str(getattr(error, "orig", error)).split("\n")[0][:300]
-            audit_logger.info("execution status=error duration_ms=%.0f error=%r", duration, message)
+            audit_logger.info("execution sql=%r status=error duration_ms=%.0f error=%r", sql, duration, message)
             retry = state.get("retry_count", 0) + 1
             update: dict[str, Any] = {"retry_count": retry, "feedback": f"Erreur PostgreSQL : {message}",
                                       "validation": {"is_safe": False, "reasons": [message]},
@@ -147,10 +116,12 @@ def build_workflow(deps: Dependencies | None = None, checkpointer: Any | None = 
                 update["error"] = "La base de données n'a pas pu répondre à cette question."
             return update
         df = _mask(result.dataframe, settings.sensitive_column_set)
-        audit_logger.info("execution status=ok rows=%s duration_ms=%.0f", result.row_count, result.duration_ms)
+        audit_logger.info("execution sql=%r status=ok rows=%s duration_ms=%.0f", sql, result.row_count,
+                          result.duration_ms)
         rows = dataframe_to_records(df)
         return {"result_rows": rows, "columns": [str(c) for c in df.columns], "row_count": result.row_count,
                 "truncated": result.truncated, "dataframe_preview": rows[: settings.llm_preview_rows],
+                "validation": {"is_safe": True, "reasons": []}, "feedback": None,
                 "error": None, "progress": _progress(state, "execute_sql")}
 
     def after_execute(state: AgentState) -> Literal["check_data", "generate_sql", "__end__"]:
@@ -229,7 +200,6 @@ def build_workflow(deps: Dependencies | None = None, checkpointer: Any | None = 
     graph.add_node("read_schema", read_schema)
     graph.add_node("check_question", check_question)
     graph.add_node("generate_sql", generate_sql)
-    graph.add_node("validate_sql", validate)
     graph.add_node("execute_sql", execute)
     graph.add_node("check_data", check_data)
     graph.add_node("ask_user", ask_user)
@@ -240,7 +210,6 @@ def build_workflow(deps: Dependencies | None = None, checkpointer: Any | None = 
     graph.add_edge(START, "read_schema")
     graph.add_edge("read_schema", "check_question")
     graph.add_conditional_edges("generate_sql", after_generate)
-    graph.add_conditional_edges("validate_sql", after_validate)
     graph.add_conditional_edges("execute_sql", after_execute)
     graph.add_edge("analyze", "visualize")
     graph.add_edge("visualize", "finalize")

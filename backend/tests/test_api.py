@@ -21,7 +21,7 @@ def client() -> Iterator[TestClient]:
     df = pd.DataFrame({"client": ["A", "B"], "nombre_commandes": [3, 2], "chiffre_affaires": [300.0, 100.0]})
     deps = Dependencies(llm_factory=MockProvider, catalog_provider=demo_catalog,
                         run_select=lambda _s: QueryResult(df, len(df), False, 1.0),
-                        run_scalar=lambda _s: 0, check_cost=False)
+                        run_scalar=lambda _s: 0)
     previous = routes._service
     routes.set_service(DataMindService(deps))
     routes.schema_cache.set(demo_catalog())

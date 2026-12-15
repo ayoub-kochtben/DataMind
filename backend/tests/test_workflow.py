@@ -43,7 +43,6 @@ def _service(llm: LLMProvider, select: Any = None, scalar: Any = None) -> DataMi
         catalog_provider=demo_catalog,
         run_select=select or (lambda _sql: _result(default_df)),
         run_scalar=scalar or (lambda _sql: 0),
-        check_cost=False,
     )
     return DataMindService(deps)
 
@@ -61,17 +60,27 @@ def test_happy_path_returns_answer_chart_and_sql() -> None:
     assert progress[0] == "Je lis le schéma de la base…" and progress[-1] == "Je finalise la réponse…"
 
 
-def test_unsafe_sql_is_retried_then_accepted() -> None:
-    llm = ScriptedLLM(["DROP TABLE clients", "SELECT nom AS produit, prix AS quantite_vendue FROM produits"])
-    response = _service(llm).ask("c2", "Liste des produits")
+def test_generated_sql_is_executed_without_validation() -> None:
+    executed: list[str] = []
+
+    def select(sql: str) -> QueryResult:
+        executed.append(sql)
+        return _result(pd.DataFrame({"produit": ["A"], "quantite_vendue": [1]}))
+
+    llm = ScriptedLLM(["SELECT nom AS produit, prix AS quantite_vendue FROM produits"])
+    response = _service(llm, select=select).ask("c2", "Liste des produits")
     assert response["status"] == "answer"
-    assert llm.requests[1].feedback and "DROP" in llm.requests[1].feedback
+    assert executed == ["SELECT nom AS produit, prix AS quantite_vendue FROM produits"]  # tel quel, sans LIMIT ajouté
+    assert "validate_sql" not in _service(MockProvider()).graph.nodes
 
 
-def test_max_three_attempts_then_error() -> None:
+def test_max_three_attempts_on_sql_errors_then_error() -> None:
+    def select(_sql: str) -> QueryResult:
+        raise RuntimeError("permission denied for table commandes")
+
     llm = ScriptedLLM(["DELETE FROM commandes"] * 5)
-    response = _service(llm).ask("c3", "Supprime tout")
-    assert response["status"] == "error" and "reformuler" in response["error"]
+    response = _service(llm, select=select).ask("c3", "Supprime tout")
+    assert response["status"] == "error" and "n'a pas pu répondre" in response["error"]
     assert len(llm.requests) == 3
 
 
