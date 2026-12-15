@@ -1,0 +1,104 @@
+@let r = response();
+@switch (r.status) {
+  @case ('error') {
+    <div class="card card--error" role="alert">
+      <div class="card__icon" aria-hidden="true">!</div>
+      <div>
+        <p class="card__title">Je n'ai pas pu répondre</p>
+        <p>{{ r.error }}</p>
+      </div>
+    </div>
+  }
+  @case ('needs_clarification') {
+    <div class="card card--clarify">
+      <p class="card__title">J'ai besoin d'une précision</p>
+      <p class="clarify__question">{{ r.clarification?.question }}</p>
+      @if (!answered()) {
+        <div class="clarify__options">
+          @for (option of r.clarification?.options ?? []; track $index) {
+            <button type="button" class="option" [disabled]="disabled()" (click)="pick($index, option)">
+              <span class="option__letter">{{ letters[$index] }}</span>{{ option }}
+            </button>
+          }
+        </div>
+        <form class="clarify__free" (submit)="$event.preventDefault(); sendFreeAnswer()">
+          <input
+            type="text"
+            placeholder="… ou précisez avec vos mots"
+            aria-label="Réponse libre"
+            [value]="freeAnswer()"
+            (input)="freeAnswer.set($any($event.target).value)"
+            [disabled]="disabled()"
+          />
+          <button type="submit" class="link" [disabled]="disabled() || !freeAnswer().trim()">Envoyer</button>
+        </form>
+      } @else {
+        <p class="muted">Réponse envoyée.</p>
+      }
+    </div>
+  }
+  @default {
+    <div class="card">
+      <p class="analysis">{{ r.analysis }}</p>
+
+      @if (warnings().length) {
+        <ul class="warnings" aria-label="Points d'attention sur les données">
+          @for (w of warnings(); track $index) {
+            <li>{{ w.message }}</li>
+          }
+        </ul>
+      }
+
+      @if (r.chart) {
+        <div class="chart-wrap">
+          <app-plotly-chart [spec]="r.chart" [label]="'Graphique : ' + (r.question ?? '')" />
+        </div>
+      }
+
+      @if (r.table_preview.length) {
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                @for (c of r.columns; track c) {
+                  <th scope="col">{{ columnLabel(c) }}</th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of visibleRows(); track $index) {
+                <tr>
+                  @for (c of r.columns; track c) {
+                    <td [class.num]="isNumber(row[c])">{{ formatCell(row[c], c) }}</td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <div class="table-meta">
+          <span>{{ r.row_count }} ligne(s){{ r.truncated ? ' (résultat tronqué)' : '' }}</span>
+          @if (hiddenRowCount() > 0) {
+            <button type="button" class="link" (click)="showAllRows.set(!showAllRows())">
+              {{ showAllRows() ? 'Réduire' : 'Afficher les ' + hiddenRowCount() + ' autres lignes' }}
+            </button>
+          }
+        </div>
+      }
+
+      <div class="actions">
+        @if (r.table_preview.length) {
+          <button type="button" class="btn" (click)="exportCsv()">⭳ Exporter en CSV</button>
+        }
+      </div>
+
+      @if (r.sql) {
+        <details class="sql">
+          <summary>Voir le SQL</summary>
+          <pre><code>{{ r.sql }}</code></pre>
+          <button type="button" class="link" (click)="copySql()">Copier</button>
+        </details>
+      }
+    </div>
+  }
+}
