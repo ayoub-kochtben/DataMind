@@ -9,6 +9,7 @@ langgraph>=0.4
 
 # --- LLM (fournisseur par défaut : Anthropic) ---
 anthropic>=0.60
+httpx>=0.27  # appels HTTP vers Ollama
 
 # --- Données ---
 sqlalchemy>=2.0,<3

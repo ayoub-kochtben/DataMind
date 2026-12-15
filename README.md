@@ -28,7 +28,8 @@ Au premier démarrage, le backend crée automatiquement le schéma de démonstra
 
 | `LLM_PROVIDER` | Usage |
 |---|---|
-| `mock` (défaut) | Générateur heuristique hors-ligne : fonctionne sans clé, couvre les questions de démonstration et les tests. |
+| `ollama` (défaut) | LLM **local et gratuit** via [Ollama](https://ollama.com), sans clé API, les données restent sur la machine. Installez Ollama puis `ollama pull qwen2.5:7b` (`OLLAMA_MODEL` pour changer de modèle). En Docker, le backend joint Ollama sur l'hôte via `host.docker.internal`. Compter ~15–45 s par question selon la carte graphique ; moins précis que Claude sur les questions complexes. |
+| `mock` | Générateur heuristique hors-ligne : fonctionne sans IA, couvre les questions de démonstration et les tests. |
 | `anthropic` | Claude via le SDK officiel (`LLM_MODEL=claude-opus-5-5` par défaut, sorties structurées). Renseignez `ANTHROPIC_API_KEY` dans `.env`. En local hors Docker, `ant auth login` suffit. |
 
 Pour ajouter un autre fournisseur : implémenter `LLMProvider` dans `backend/app/services/llm.py` et l'enregistrer dans `get_llm()`.

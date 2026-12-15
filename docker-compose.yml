@@ -22,6 +22,10 @@ services:
       POSTGRES_HOST: db
       POSTGRES_PORT: 5432
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:4200,http://localhost:8080}
+      # Ollama tourne sur la machine hôte (hors Docker)
+      OLLAMA_BASE_URL: ${OLLAMA_DOCKER_URL:-http://host.docker.internal:11434}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       db:
         condition: service_healthy

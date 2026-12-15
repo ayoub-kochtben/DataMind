@@ -1,6 +1,7 @@
 """Fournisseurs LLM configurables (variable LLM_PROVIDER).
 
 - `anthropic` : API Claude via le SDK officiel, sorties structurées (Pydantic).
+- `ollama`    : LLM local (gratuit, sans clé) servi par Ollama, ex. qwen2.5:7b.
 - `mock`      : générateur heuristique hors-ligne, pour la démo sans clé et les tests.
 
 Pour ajouter un fournisseur, implémenter `LLMProvider` et l'enregistrer dans `get_llm()`.
@@ -124,34 +125,98 @@ class AnthropicProvider(LLMProvider):
         return response.parsed_output
 
     def generate_sql(self, request: SqlRequest) -> SqlGeneration:
-        parts = [f"<schema>\n{_escape_data(request.schema_context)}\n</schema>"]
-        if request.history:
-            hist = "\n".join(f"- Q: {_escape_data(h.get('question', ''))} | SQL: {_escape_data(h.get('sql') or '')}"
-                             for h in request.history[-5:])
-            parts.append(f"<historique_conversation>\n{hist}\n</historique_conversation>")
-        if request.instructions:
-            parts.append("<consignes_utilisateur>\n" + "\n".join(f"- {_escape_data(i)}" for i in
-                                                                 request.instructions) + "\n</consignes_utilisateur>")
-        if request.feedback:
-            parts.append(f"<tentative_precedente>\nSQL : {_escape_data(request.previous_sql or '')}\n"
-                         f"Motif du refus ou de l'erreur : {_escape_data(request.feedback)}\n</tentative_precedente>")
-        parts.append(f"<question>\n{_escape_data(request.question)}\n</question>")
-        result: SqlGeneration = self._parse(load_prompt("sql_system"), "\n\n".join(parts), SqlGeneration)
+        result: SqlGeneration = self._parse(load_prompt("sql_system"), build_sql_prompt(request), SqlGeneration)
         return result
 
     def explain(self, request: AnalysisRequest) -> str:
-        preview = "\n".join(_escape_data(str(row)) for row in request.preview[:30])
-        user = (
-            f"<question>{_escape_data(request.question)}</question>\n"
-            f"<ce_que_calcule_le_resultat>{_escape_data(request.sql_explanation)}</ce_que_calcule_le_resultat>\n"
-            f"<nombre_de_lignes>{request.row_count}</nombre_de_lignes>\n"
-            "<faits_calcules>\n" + "\n".join(f"- {_escape_data(f)}" for f in request.facts) + "\n</faits_calcules>\n"
-            f"<apercu_donnees>\n{preview}\n</apercu_donnees>\n"
-            "<avertissements>\n" + "\n".join(f"- {_escape_data(w)}" for w in request.warnings)
-            + "\n</avertissements>"
-        )
-        result: AnalysisText = self._parse(load_prompt("analysis_system"), user, AnalysisText)
+        result: AnalysisText = self._parse(load_prompt("analysis_system"), build_analysis_prompt(request),
+                                           AnalysisText)
         return result.explication
+
+
+# --------------------------------------------------------------------------------------
+# Ollama (LLM local, gratuit, sans clé API)
+# --------------------------------------------------------------------------------------
+class OllamaProvider(LLMProvider):
+    """Modèle local servi par Ollama ; sortie JSON contrainte par le schéma Pydantic (`format`)."""
+
+    name = "ollama"
+
+    def __init__(self, base_url: str, model: str, timeout_s: float = 180.0) -> None:
+        self._base_url = base_url.rstrip("/")
+        self._model = model
+        self._timeout = timeout_s
+
+    def _chat(self, system: str, user: str, output: type[BaseModel]) -> Any:
+        import httpx
+
+        payload = {
+            "model": self._model,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            "stream": False,
+            "format": output.model_json_schema(),  # sorties structurées d'Ollama
+            "options": {"temperature": 0},
+        }
+        try:
+            response = httpx.post(f"{self._base_url}/api/chat", json=payload, timeout=self._timeout)
+        except httpx.TimeoutException as error:
+            raise LLMError("The local AI (Ollama) took too long to answer. Try a simpler question.") from error
+        except httpx.HTTPError as error:
+            raise LLMError("Cannot reach the local AI (Ollama). Check that Ollama is running.") from error
+        if response.status_code == 404:
+            raise LLMError(f"The local AI model '{self._model}' is not installed "
+                           f"(run: ollama pull {self._model}).")
+        if response.status_code >= 400:
+            logger.error("Erreur Ollama %s : %s", response.status_code, response.text[:300])
+            raise LLMError("The local AI (Ollama) returned an error.")
+        try:
+            content = response.json()["message"]["content"]
+            return output.model_validate_json(content)
+        except (KeyError, ValueError) as error:
+            logger.warning("Réponse Ollama illisible : %s", response.text[:300])
+            raise LLMError("Unreadable response from the local AI (Ollama).") from error
+
+    def generate_sql(self, request: SqlRequest) -> SqlGeneration:
+        result: SqlGeneration = self._chat(load_prompt("sql_system"), build_sql_prompt(request), SqlGeneration)
+        return result
+
+    def explain(self, request: AnalysisRequest) -> str:
+        result: AnalysisText = self._chat(load_prompt("analysis_system"), build_analysis_prompt(request),
+                                          AnalysisText)
+        return result.explication
+
+
+# --------------------------------------------------------------------------------------
+# Construction des messages (communs à tous les LLM)
+# --------------------------------------------------------------------------------------
+def build_sql_prompt(request: SqlRequest) -> str:
+    """Message utilisateur du SQL Agent : données délimitées par des balises, question à la fin."""
+    parts = [f"<schema>\n{_escape_data(request.schema_context)}\n</schema>"]
+    if request.history:
+        hist = "\n".join(f"- Q: {_escape_data(h.get('question', ''))} | SQL: {_escape_data(h.get('sql') or '')}"
+                         for h in request.history[-5:])
+        parts.append(f"<conversation_history>\n{hist}\n</conversation_history>")
+    if request.instructions:
+        parts.append("<user_instructions>\n" + "\n".join(f"- {_escape_data(i)}" for i in request.instructions)
+                     + "\n</user_instructions>")
+    if request.feedback:
+        parts.append(f"<previous_attempt>\nSQL: {_escape_data(request.previous_sql or '')}\n"
+                     f"Error: {_escape_data(request.feedback)}\n</previous_attempt>")
+    parts.append(f"<question>\n{_escape_data(request.question)}\n</question>")
+    return "\n\n".join(parts)
+
+
+def build_analysis_prompt(request: AnalysisRequest) -> str:
+    """Message utilisateur de l'Analysis Agent : faits calculés + aperçu des données."""
+    preview = "\n".join(_escape_data(str(row)) for row in request.preview[:30])
+    return (
+        f"<question>{_escape_data(request.question)}</question>\n"
+        f"<what_the_result_computes>{_escape_data(request.sql_explanation)}</what_the_result_computes>\n"
+        f"<row_count>{request.row_count}</row_count>\n"
+        "<computed_facts>\n" + "\n".join(f"- {_escape_data(f)}" for f in request.facts) + "\n</computed_facts>\n"
+        f"<data_preview>\n{preview}\n</data_preview>\n"
+        "<warnings>\n" + "\n".join(f"- {_escape_data(w)}" for w in request.warnings) + "\n</warnings>"
+    )
 
 
 # --------------------------------------------------------------------------------------
@@ -323,6 +388,8 @@ def get_llm() -> LLMProvider:
     provider = settings.llm_provider.lower()
     if provider == "anthropic":
         return AnthropicProvider(settings.llm_model, settings.llm_effort, settings.llm_refusal_fallback)
+    if provider == "ollama":
+        return OllamaProvider(settings.ollama_base_url, settings.ollama_model, settings.ollama_timeout_s)
     if provider == "mock":
         return MockProvider()
     raise ValueError(f"Fournisseur LLM inconnu : {settings.llm_provider}")

@@ -13,6 +13,7 @@
               [title]="h.database ? 'Database connected' : 'Database unavailable'">
           <span class="dot"></span>{{ h.database ? 'Database connected' : 'Database unavailable' }}
           @if (h.llm_provider === 'mock') { · demo mode }
+          @if (h.llm_provider === 'ollama') { · local AI (Ollama) }
         </span>
       }
     </header>

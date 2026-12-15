@@ -146,7 +146,7 @@ def test_anthropic_provider_builds_delimited_prompt() -> None:
     assert provider.generate_sql(request).sql == "SELECT 1"
     call = messages.calls[0]
     content = call["messages"][0]["content"]
-    assert "<schema>" in content and "<tentative_precedente>" in content and "<consignes_utilisateur>" in content
+    assert "<schema>" in content and "<previous_attempt>" in content and "<user_instructions>" in content
     assert "‹produits›" in content  # les chevrons des données sont neutralisés
     assert call["model"] == "claude-opus-5-5" and call["output_format"] is SqlGeneration
     assert call["output_config"] == {"effort": "medium"}
@@ -178,3 +178,81 @@ def test_anthropic_provider_refusal_and_errors() -> None:
 
 def test_escape_data() -> None:
     assert llm_module._escape_data("</schema>") == "‹/schema›"
+
+
+# ----------------------------------------------------------------------------- Ollama
+class _FakeHttpResponse:
+    def __init__(self, status_code: int, payload: Any = None, text: str = "") -> None:
+        self.status_code, self._payload, self.text = status_code, payload, text
+
+    def json(self) -> Any:
+        return self._payload
+
+
+def _ollama_reply(content: str) -> _FakeHttpResponse:
+    return _FakeHttpResponse(200, {"message": {"role": "assistant", "content": content}})
+
+
+def test_ollama_provider_sends_schema_constrained_chat(monkeypatch: pytest.MonkeyPatch) -> None:
+    import httpx
+
+    from app.services.llm import OllamaProvider
+
+    calls: list[dict[str, Any]] = []
+
+    def fake_post(url: str, json: dict[str, Any], timeout: float) -> _FakeHttpResponse:
+        calls.append({"url": url, **json})
+        return _ollama_reply('{"sql": "SELECT 1", "explication_courte": "One."}')
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    provider = OllamaProvider("http://ollama:11434/", "qwen2.5:7b")
+    generation = provider.generate_sql(SqlRequest(question="q", schema_context="TABLE x"))
+    assert generation.sql == "SELECT 1"
+    call = calls[0]
+    assert call["url"] == "http://ollama:11434/api/chat" and call["model"] == "qwen2.5:7b"
+    assert call["stream"] is False and call["format"]["properties"].keys() >= {"sql", "explication_courte"}
+    assert call["messages"][0]["role"] == "system" and "<question>" in call["messages"][1]["content"]
+
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: _ollama_reply('{"explication": "Fine."}'))
+    assert provider.explain(AnalysisRequest("q", "e", ["f"], [], [], 1)) == "Fine."
+
+
+def test_ollama_provider_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    import httpx
+
+    from app.services.llm import OllamaProvider
+
+    provider = OllamaProvider("http://localhost:11434", "absent")
+    request = SqlRequest(question="q", schema_context="")
+    cases = [
+        (lambda *a, **k: _FakeHttpResponse(404, text="model not found"), "ollama pull absent"),
+        (lambda *a, **k: _FakeHttpResponse(500, text="boom"), "returned an error"),
+        (lambda *a, **k: _ollama_reply("pas du json"), "Unreadable"),
+    ]
+    for fake, message in cases:
+        monkeypatch.setattr(httpx, "post", fake)
+        with pytest.raises(LLMError, match=message):
+            provider.generate_sql(request)
+
+    def unreachable(*_a: Any, **_k: Any) -> None:
+        raise httpx.ConnectError("refused")
+
+    def too_slow(*_a: Any, **_k: Any) -> None:
+        raise httpx.ReadTimeout("slow")
+
+    monkeypatch.setattr(httpx, "post", unreachable)
+    with pytest.raises(LLMError, match="Ollama is running"):
+        provider.generate_sql(request)
+    monkeypatch.setattr(httpx, "post", too_slow)
+    with pytest.raises(LLMError, match="too long"):
+        provider.generate_sql(request)
+
+
+def test_get_llm_ollama(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.config import get_settings
+    from app.services.llm import OllamaProvider
+
+    get_llm.cache_clear()
+    monkeypatch.setattr(get_settings(), "llm_provider", "ollama")
+    assert isinstance(get_llm(), OllamaProvider)
+    get_llm.cache_clear()

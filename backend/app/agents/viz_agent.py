@@ -10,7 +10,7 @@ import pandas as pd
 import plotly.graph_objects as go
 
 from app.agents.analysis_agent import find_date_column
-from app.agents.formatting import format_month, humanize, is_money
+from app.agents.formatting import format_month, humanize, is_money, main_value_column
 from app.services.llm import normalize
 
 PALETTE = ["#4f46e5", "#0ea5e9", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#14b8a6", "#ec4899"]
@@ -43,7 +43,7 @@ def choose_chart(df: pd.DataFrame, question: str = "") -> ChartChoice:
         return ChartChoice("table", reason="Aucune valeur numérique à représenter.")
     if any(str(c).lower() == "id" or str(c).lower().endswith("_id") for c in df.columns):
         return ChartChoice("table", reason="Lignes de détail : un tableau est plus lisible.")
-    value_col = numeric[-1] if len(numeric) > 1 and "nombre" in numeric[0] else numeric[0]
+    value_col = main_value_column(numeric)
     date_col = find_date_column(df)
     if date_col and len(df) >= 2 and df[date_col].is_unique:
         return ChartChoice("line", label_column=date_col, value_column=value_col)

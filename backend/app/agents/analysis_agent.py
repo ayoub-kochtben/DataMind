@@ -11,7 +11,7 @@ import pandas as pd
 import sqlglot
 from sqlglot import exp
 
-from app.agents.formatting import format_month, format_number, humanize, is_money
+from app.agents.formatting import format_month, format_number, humanize, is_money, main_value_column
 from app.agents.schema_agent import SchemaCatalog
 from app.models.state import Anomaly, ClarificationOption, PendingClarification
 from app.services.llm import AnalysisRequest, LLMError, LLMProvider, get_llm, normalize
@@ -304,7 +304,7 @@ def compute_facts(df: pd.DataFrame) -> list[str]:
         return [f"{humanize(col).split(' (')[0]}: {format_number(df[col].iloc[0], is_money(col))}."]
     if not numeric_cols:
         return [f"The result contains {len(df)} row(s)."]
-    value_col = numeric_cols[-1] if len(numeric_cols) > 1 and "nombre" in numeric_cols[0] else numeric_cols[0]
+    value_col = main_value_column(numeric_cols)
     money = is_money(value_col)
     label = humanize(value_col).split(" (")[0].lower()
     date_col = find_date_column(df)

@@ -34,6 +34,11 @@ class Settings(BaseSettings):
     llm_effort: str = "medium"
     llm_refusal_fallback: bool = True
 
+    # Ollama (LLM_PROVIDER=ollama)
+    ollama_base_url: str = "http://localhost:11434"
+    ollama_model: str = "qwen2.5:7b"
+    ollama_timeout_s: float = 180.0
+
     sql_statement_timeout_ms: int = 15000
     sql_max_rows: int = 1000
     llm_preview_rows: int = 50

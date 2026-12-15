@@ -128,6 +128,12 @@ def test_facts_for_ranking() -> None:
     assert '"A"' in facts and "€400.00" in facts and "40%" in facts and '"D"' in facts
 
 
+def test_facts_prefer_amount_over_count_column() -> None:
+    df = pd.DataFrame({"customer": ["A", "B"], "order_count": [90, 10], "revenue": [100.0, 900.0]})
+    assert 'Top: "B"' in aa.compute_facts(df)[0]
+    assert choose_chart(df).value_column == "revenue"
+
+
 def test_facts_for_time_series_and_single_value() -> None:
     df = _monthly(["2026-01-01", "2026-02-01", "2026-03-01"], [100.0, 150.0, 120.0])
     facts = " ".join(aa.compute_facts(df))

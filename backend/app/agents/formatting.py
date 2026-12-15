@@ -47,6 +47,15 @@ def is_money(column: str) -> bool:
                for h in MONEY_HINTS)
 
 
+def main_value_column(numeric_columns: list[str]) -> str:
+    """Colonne à mettre en avant : un montant s'il y en a un, sinon pas un simple comptage si possible."""
+    money = [c for c in numeric_columns if is_money(c)]
+    if money:
+        return money[0]
+    non_count = [c for c in numeric_columns if not any(k in c.lower() for k in ("nombre", "count", "nb_"))]
+    return (non_count or numeric_columns)[0]
+
+
 def humanize(column: str) -> str:
     """Libellé anglais lisible pour un nom de colonne."""
     label = LABELS.get(column.lower(), column.replace("_", " ").strip().capitalize())
