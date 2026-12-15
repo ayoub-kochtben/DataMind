@@ -302,9 +302,7 @@ class MockProvider(LLMProvider):
                     "Essayez d'élargir la période ou de reformuler.")
         else:
             text = " ".join(request.facts)
-        if request.warnings:
-            text += " À noter : " + " ".join(request.warnings)
-        return text
+        return text  # les avertissements sont affichés séparément par l'interface
 
 
 @lru_cache

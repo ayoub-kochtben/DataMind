@@ -143,7 +143,7 @@ def test_explanation_falls_back_to_facts_when_llm_fails() -> None:
     df = pd.DataFrame({"produit": ["A", "B"], "quantite_vendue": [3, 1]})
     anomalies = [{"type": "x", "severity": "warning", "message": "Attention."}]
     text = aa.write_explanation("q", "e", df, [], anomalies, Failing())  # type: ignore[arg-type]
-    assert "« A »" in text and "Attention." in text
+    assert "« A »" in text and "Attention." not in text
 
 
 # ------------------------------------------------------------------ formatage
@@ -173,6 +173,9 @@ def test_chart_choice_by_data_shape() -> None:
     many = pd.DataFrame({"x": [str(i) for i in range(40)], "v": range(40)})
     assert choose_chart(many).chart_type == "table"
     assert choose_chart(pd.DataFrame({"nom": ["a", "b"]})).chart_type == "table"
+    detail = pd.DataFrame({"date_commande": pd.to_datetime(["2025-01-01", "2025-01-01"]),
+                           "commande_id": [1, 2], "quantite": [-1, -2]})
+    assert choose_chart(detail).chart_type == "table"
 
 
 def test_chart_specs_are_plotly_json_with_french_labels() -> None:
@@ -192,3 +195,5 @@ def test_chart_specs_are_plotly_json_with_french_labels() -> None:
     _, indicator = run_viz_agent(pd.DataFrame({"panier_moyen": [55.2]}), "Panier moyen")
     assert indicator and indicator["data"][0]["type"] == "indicator"
     assert build_chart(pd.DataFrame(), choose_chart(pd.DataFrame()), "x") is None
+    _, gap = run_viz_agent(_monthly(["2026-01-01", "2026-02-01", "2026-04-01"], [1.0, 2, 3]), "CA")
+    assert gap and gap["data"][0]["y"] == [1.0, 2.0, None, 3.0]

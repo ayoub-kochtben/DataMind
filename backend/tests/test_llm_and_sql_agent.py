@@ -77,7 +77,7 @@ def test_mock_unknown_question_raises() -> None:
 
 def test_mock_explain_uses_facts_and_warnings() -> None:
     request = AnalysisRequest("q", "e", ["Fait 1."], [], ["Attention."], 3)
-    assert MockProvider().explain(request) == "Fait 1. À noter : Attention."
+    assert MockProvider().explain(request) == "Fait 1."
     empty = AnalysisRequest("q", "e", [], [], [], 0)
     assert "aucune donnée" in MockProvider().explain(empty)
 

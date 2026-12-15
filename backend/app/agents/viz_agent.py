@@ -40,9 +40,11 @@ def choose_chart(df: pd.DataFrame, question: str = "") -> ChartChoice:
         return ChartChoice("indicator", value_column=numeric[0])
     if not numeric:
         return ChartChoice("table", reason="Aucune valeur numérique à représenter.")
+    if any(str(c).lower() == "id" or str(c).lower().endswith("_id") for c in df.columns):
+        return ChartChoice("table", reason="Lignes de détail : un tableau est plus lisible.")
     value_col = numeric[-1] if len(numeric) > 1 and "nombre" in numeric[0] else numeric[0]
     date_col = find_date_column(df)
-    if date_col and len(df) >= 2:
+    if date_col and len(df) >= 2 and df[date_col].is_unique:
         return ChartChoice("line", label_column=date_col, value_column=value_col)
     labels = [str(c) for c in df.columns if str(c) not in numeric and str(c) != date_col]
     if not labels or len(df) < 2:
@@ -55,6 +57,19 @@ def choose_chart(df: pd.DataFrame, question: str = "") -> ChartChoice:
     if len(df) <= MAX_BAR_CATEGORIES:
         return ChartChoice("bar", label_column=label_col, value_column=value_col)
     return ChartChoice("table", reason="Trop de catégories pour un graphique lisible.")
+
+
+def _fill_missing_months(df: pd.DataFrame, date_col: str, value_col: str) -> pd.DataFrame:
+    """Série mensuelle : ajoute les mois absents (valeur vide) pour que la courbe montre le trou."""
+    ordered = df[[date_col, value_col]].sort_values(date_col)
+    dates = pd.to_datetime(ordered[date_col])
+    if len(dates) < 3 or not (dates.dt.day == 1).all():
+        return ordered
+    full = pd.date_range(dates.min(), dates.max(), freq="MS")
+    if len(full) == len(dates):
+        return ordered
+    filled = ordered.assign(**{date_col: dates}).set_index(date_col).reindex(full)
+    return filled.rename_axis(date_col).reset_index()
 
 
 def _base_layout(title: str) -> dict[str, Any]:
@@ -84,10 +99,12 @@ def build_chart(df: pd.DataFrame, choice: ChartChoice, title: str) -> dict[str, 
                                    number={"suffix": suffix, "valueformat": ",.2f" if money else ",.0f"},
                                    title={"text": value_label}))
     elif choice.chart_type == "line" and choice.label_column:
-        ordered = df.sort_values(choice.label_column)
+        ordered = _fill_missing_months(df, choice.label_column, value_col)
         x = pd.to_datetime(ordered[choice.label_column])
         fig.add_trace(go.Scatter(
-            x=[d.strftime("%Y-%m-%d") for d in x], y=ordered[value_col].astype(float).tolist(),
+            x=[d.strftime("%Y-%m-%d") for d in x],
+            y=[None if pd.isna(v) else float(v) for v in ordered[value_col]],
+            connectgaps=False,
             mode="lines+markers", name=value_label, line={"width": 3},
             customdata=[format_month(d) for d in x],
             hovertemplate="%{customdata}<br>%{y:,.2f}" + suffix + "<extra></extra>",
@@ -103,7 +120,7 @@ def build_chart(df: pd.DataFrame, choice: ChartChoice, title: str) -> dict[str, 
             fig.add_trace(go.Bar(x=values, y=labels, orientation="h", marker={"color": PALETTE[0]},
                                  hovertemplate="%{y}<br>%{x:,.2f}" + suffix + "<extra></extra>"))
             fig.update_layout(xaxis={"title": {"text": value_label}},
-                              yaxis={"title": {"text": humanize(choice.label_column)}, "automargin": True},
+                              yaxis={"automargin": True, "ticksuffix": "  "},  # les libellés suffisent
                               height=max(320, 32 * len(ordered) + 120))
         else:
             fig.add_trace(go.Bar(x=labels[::-1], y=values[::-1], marker={"color": PALETTE[0]},

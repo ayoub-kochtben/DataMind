@@ -273,6 +273,19 @@ def _label_column(df: pd.DataFrame, numeric_cols: list[str]) -> str | None:
     return None
 
 
+def value_phrase(column: str, value: float) -> str:
+    """« 1 234,50 € de chiffre d'affaires », « 228 unités vendues », « 12 commandes »…"""
+    name = column.lower()
+    if is_money(column):
+        label = humanize(column).split(" (")[0].lower()
+        return f"{format_number(value, True)} de {label}"
+    if "quantit" in name:
+        return f"{format_number(value)} unité(s)" + (" vendue(s)" if "vend" in name else "")
+    if name.startswith("nombre_"):
+        return f"{format_number(value)} {name.removeprefix('nombre_').replace('_', ' ')}"
+    return f"{format_number(value)} ({humanize(column).lower()})"
+
+
 def compute_facts(df: pd.DataFrame) -> list[str]:
     """Calcule des phrases factuelles (chiffres clés) à partir du résultat, sans interprétation."""
     if df.empty:
@@ -288,6 +301,7 @@ def compute_facts(df: pd.DataFrame) -> list[str]:
     value_col = numeric_cols[-1] if len(numeric_cols) > 1 and "nombre" in numeric_cols[0] else numeric_cols[0]
     money = is_money(value_col)
     label = humanize(value_col).split(" (")[0].lower()
+    the_label = ("l'" if label[0] in "aeiouyéèh" else "le ") + label
     date_col = find_date_column(df)
     series = df[value_col].astype(float)
     if date_col:
@@ -297,14 +311,14 @@ def compute_facts(df: pd.DataFrame) -> list[str]:
         top = ordered.iloc[ordered_values.index(max(ordered_values))]
         low = ordered.iloc[ordered_values.index(min(ordered_values))]
         facts.append(f"Sur {len(df)} période(s), de {format_month(first[date_col])} à {format_month(last[date_col])}, "
-                     f"le total de {label} est de {format_number(series.sum(), money)}.")
+                     f"le total est de {value_phrase(value_col, float(series.sum()))}.")
         facts.append(f"Le plus haut niveau est atteint en {format_month(top[date_col])} "
                      f"({format_number(top[value_col], money)}) et le plus bas en {format_month(low[date_col])} "
                      f"({format_number(low[value_col], money)}).")
         if float(first[value_col]) != 0:
             change = (float(last[value_col]) - float(first[value_col])) / abs(float(first[value_col]))
             direction = "hausse" if change >= 0 else "baisse"
-            facts.append(f"Entre la première et la dernière période, {label} est en {direction} "
+            facts.append(f"Entre la première et la dernière période, {the_label} est en {direction} "
                          f"de {abs(change):.0%}.")
         return facts
     label_col = _label_column(df, numeric_cols)
@@ -312,7 +326,7 @@ def compute_facts(df: pd.DataFrame) -> list[str]:
         ordered = df.sort_values(value_col, ascending=False)
         total = float(series.sum())
         top = ordered.iloc[0]
-        facts.append(f"En tête : « {top[label_col]} » avec {format_number(top[value_col], money)} de {label}.")
+        facts.append(f"En tête : « {top[label_col]} » avec {value_phrase(value_col, float(top[value_col]))}.")
         if len(df) >= 3:
             podium = ", ".join(f"« {r[label_col]} »" for _, r in ordered.iloc[1:3].iterrows())
             facts.append(f"Suivent {podium}.")
@@ -324,7 +338,7 @@ def compute_facts(df: pd.DataFrame) -> list[str]:
             facts.append(f"Le dernier de la liste est « {last[label_col]} » "
                          f"({format_number(last[value_col], money)}).")
         return facts
-    facts.append(f"Total de {label} : {format_number(series.sum(), money)} sur {len(df)} ligne(s).")
+    facts.append(f"Total : {value_phrase(value_col, float(series.sum()))} sur {len(df)} ligne(s).")
     return facts
 
 
@@ -339,5 +353,4 @@ def write_explanation(question: str, sql_explanation: str, df: pd.DataFrame, pre
         return (llm or get_llm()).explain(request)
     except LLMError as error:
         logger.warning("Explication LLM indisponible, repli sur les faits : %s", error)
-        text = " ".join(facts)
-        return text + (" À noter : " + " ".join(warnings) if warnings else "")
+        return " ".join(facts)
