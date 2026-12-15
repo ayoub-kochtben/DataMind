@@ -24,8 +24,7 @@ _SMALL_TALK = re.compile(
     re.IGNORECASE,
 )
 
-CHAT_REPLY = ("Hi! I can answer questions about your data and show charts. "
-              "Try asking, for example: \"Who are my top 10 customers?\" or \"How is revenue trending by month?\"")
+CHAT_REPLY = "Hi! Ask me anything about your data."
 
 
 def small_talk_reply(question: str) -> str | None:

@@ -206,7 +206,7 @@ def test_small_talk_gets_a_friendly_reply_without_query(message: str) -> None:
 
     llm = ScriptedLLM(["SELECT nom FROM produits"])
     response = _service(llm, select=select).ask("chat", message)
-    assert response["status"] == "answer" and "Who are my top 10 customers" in response["analysis"]
+    assert response["status"] == "answer" and response["analysis"] == "Hi! Ask me anything about your data."
     assert response["chart"] is None and response["sql"] is None and response["table_preview"] == []
     assert executed == [] and llm.requests == []  # ni IA ni base sollicitées
 
