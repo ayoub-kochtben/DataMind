@@ -54,12 +54,11 @@ def run_select(sql: str, max_rows: int | None = None, engine: Engine | None = No
     max_rows = max_rows or settings.sql_max_rows
     engine = engine or get_engine()
     started = time.perf_counter()
-    with engine.connect() as conn:
-        with conn.begin():
-            conn.execute(text("SET TRANSACTION READ ONLY"))
-            result = conn.execute(text(sql))
-            columns = list(result.keys())
-            rows = result.fetchmany(max_rows + 1)
+    with engine.connect() as conn, conn.begin():
+        conn.execute(text("SET TRANSACTION READ ONLY"))
+        result = conn.execute(text(sql))
+        columns = list(result.keys())
+        rows = result.fetchmany(max_rows + 1)
     duration_ms = (time.perf_counter() - started) * 1000
     truncated = len(rows) > max_rows
     rows = rows[:max_rows]

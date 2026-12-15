@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import math
 from decimal import Decimal
@@ -93,10 +94,8 @@ def records_to_dataframe(rows: list[dict[str, Any]], columns: list[str]) -> pd.D
             if all(isinstance(v, int | float) and not isinstance(v, bool) for v in non_null):
                 df[col] = pd.to_numeric(series)
             elif all(isinstance(v, str) for v in non_null) and _looks_like_date(non_null.iloc[0]):
-                try:
+                with contextlib.suppress(ValueError, TypeError):
                     df[col] = pd.to_datetime(series)
-                except (ValueError, TypeError):
-                    pass
     return df
 
 

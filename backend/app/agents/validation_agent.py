@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass, field
+from typing import Any
 
 import sqlglot
 from sqlglot import exp
@@ -74,7 +75,7 @@ def _check_tokens(sql: str, reasons: list[str]) -> None:
         reasons.append("Mots-clés interdits : " + ", ".join(forbidden) + ".")
 
 
-def _function_name(node: exp.Expression) -> str:
+def _function_name(node: Any) -> str:
     if isinstance(node, exp.Anonymous):
         return str(node.name).lower()
     return (node.sql_name() if hasattr(node, "sql_name") else type(node).__name__).lower()
@@ -147,7 +148,7 @@ def _check_tables_and_columns(tree: exp.Expression, catalog: SchemaCatalog,
                 break
 
 
-def _enforce_limit(tree: exp.Expression, max_rows: int) -> exp.Expression:
+def _enforce_limit(tree: Any, max_rows: int) -> Any:
     """Ajoute ou réduit le LIMIT de la requête principale."""
     if isinstance(tree, exp.Select):
         limit = tree.args.get("limit")

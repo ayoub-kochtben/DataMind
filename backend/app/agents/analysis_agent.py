@@ -74,19 +74,19 @@ def detect_ambiguity(question: str, already_resolved: dict[str, str]) -> Pending
 # --------------------------------------------------------------------------------------
 # Contrôles de qualité des données
 # --------------------------------------------------------------------------------------
-def _referenced_columns(tree: exp.Expression) -> list[tuple[str, str, str]]:
+def _referenced_columns(tree: Any) -> list[tuple[str, str, str]]:
     """Retourne (alias, table réelle, colonne) des colonnes qualifiées de la requête."""
     alias_to_table = {}
     for table in tree.find_all(exp.Table):
         alias_to_table[(table.alias or table.name).lower()] = table.name.lower()
     refs = []
     for column in tree.find_all(exp.Column):
-        qualifier = column.table.lower()
+        qualifier = str(column.table).lower()
         if qualifier and qualifier in alias_to_table:
-            refs.append((qualifier, alias_to_table[qualifier], column.name.lower()))
+            refs.append((qualifier, alias_to_table[qualifier], str(column.name).lower()))
         elif not qualifier and len(alias_to_table) == 1:
             alias, table = next(iter(alias_to_table.items()))
-            refs.append(("", table, column.name.lower()))
+            refs.append(("", table, str(column.name).lower()))
     return list(dict.fromkeys(refs))
 
 
@@ -101,7 +101,7 @@ def build_negative_control_query(sql: str, alias: str, column: str) -> str | Non
     except sqlglot.errors.ParseError:
         return None
     from_clause = tree.args.get("from_") or tree.args.get("from") if isinstance(tree, exp.Select) else None
-    if not isinstance(tree, exp.Select) or tree.args.get("with") or from_clause is None:
+    if not isinstance(tree, exp.Select) or tree.args.get("with_") or tree.args.get("with") or from_clause is None:
         return None
     if any(isinstance(t.this, exp.Subquery) for t in [from_clause, *(tree.args.get("joins") or [])]):
         return None
@@ -293,8 +293,9 @@ def compute_facts(df: pd.DataFrame) -> list[str]:
     if date_col:
         ordered = df.sort_values(date_col)
         first, last = ordered.iloc[0], ordered.iloc[-1]
-        top = ordered.loc[ordered[value_col].idxmax()]
-        low = ordered.loc[ordered[value_col].idxmin()]
+        ordered_values = [float(v) for v in ordered[value_col].tolist()]
+        top = ordered.iloc[ordered_values.index(max(ordered_values))]
+        low = ordered.iloc[ordered_values.index(min(ordered_values))]
         facts.append(f"Sur {len(df)} période(s), de {format_month(first[date_col])} à {format_month(last[date_col])}, "
                      f"le total de {label} est de {format_number(series.sum(), money)}.")
         facts.append(f"Le plus haut niveau est atteint en {format_month(top[date_col])} "

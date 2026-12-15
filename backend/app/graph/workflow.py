@@ -97,7 +97,7 @@ def build_workflow(deps: Dependencies | None = None, checkpointer: Any | None = 
                 "progress": _progress(state, "generate_sql")}
 
     def after_generate(state: AgentState) -> Literal["validate_sql", "__end__"]:
-        return END if state.get("error") else "validate_sql"
+        return "__end__" if state.get("error") else "validate_sql"
 
     # -------------------------------------------------------- Validation Agent
     def validate(state: AgentState) -> dict[str, Any]:
@@ -125,7 +125,7 @@ def build_workflow(deps: Dependencies | None = None, checkpointer: Any | None = 
     def after_validate(state: AgentState) -> Literal["execute_sql", "generate_sql", "__end__"]:
         if state["validation"]["is_safe"]:
             return "execute_sql"
-        return END if state.get("error") else "generate_sql"
+        return "__end__" if state.get("error") else "generate_sql"
 
     # --------------------------------------------------------------- Exécution
     def execute(state: AgentState) -> dict[str, Any]:
@@ -155,7 +155,7 @@ def build_workflow(deps: Dependencies | None = None, checkpointer: Any | None = 
 
     def after_execute(state: AgentState) -> Literal["check_data", "generate_sql", "__end__"]:
         if state.get("error"):
-            return END
+            return "__end__"
         if not state["validation"]["is_safe"]:
             return "generate_sql"
         return "check_data"

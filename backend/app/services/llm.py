@@ -105,7 +105,7 @@ class AnthropicProvider(LLMProvider):
                 system=system,
                 messages=[{"role": "user", "content": user}],
                 output_format=output,
-                output_config={"effort": self._effort},
+                output_config={"effort": self._effort},  # type: ignore[arg-type]
                 **kwargs,
             )
         except anthropic.AuthenticationError as error:

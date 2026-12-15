@@ -336,7 +336,7 @@ def create_readonly_role(cur: psycopg.Cursor[Any], db_name: str, role: str, pass
     cur.execute(sql.SQL(verb + " ROLE {} WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD {}").format(
         sql.Identifier(role), sql.Literal(password)))
     ident = sql.Identifier(role)
-    statements = [
+    statements: list[sql.SQL | sql.Composed] = [
         sql.SQL("REVOKE ALL ON SCHEMA public FROM PUBLIC"),
         sql.SQL("REVOKE CREATE ON SCHEMA public FROM {}").format(ident),
         sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(sql.Identifier(db_name), ident),
