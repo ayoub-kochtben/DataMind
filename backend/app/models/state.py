@@ -54,6 +54,7 @@ class AgentState(TypedDict, total=False):
     columns: list[str]
     row_count: int
     truncated: bool
+    affected_rows: int | None
     anomalies: list[Anomaly]
     needs_clarification: bool
     clarification_question: str | None
@@ -86,6 +87,7 @@ def initial_state(question: str, history: list[dict[str, Any]] | None = None) ->
         columns=[],
         row_count=0,
         truncated=False,
+        affected_rows=None,
         anomalies=[],
         needs_clarification=False,
         clarification_question=None,

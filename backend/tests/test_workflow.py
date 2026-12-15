@@ -74,6 +74,17 @@ def test_generated_sql_is_executed_without_validation() -> None:
     assert "validate_sql" not in _service(MockProvider()).graph.nodes
 
 
+def test_write_statement_reports_affected_rows() -> None:
+    def select(_sql: str) -> QueryResult:
+        return QueryResult(pd.DataFrame(), 0, False, 1.0, affected_rows=3)
+
+    llm = ScriptedLLM(["UPDATE produits SET stock = 0 WHERE id IN (1, 2, 3)"])
+    response = _service(llm, select=select).ask("cw", "Mets le stock des produits 1 à 3 à zéro")
+    assert response["status"] == "answer"
+    assert response["analysis"] == "Opération effectuée : 3 ligne(s) concernée(s)."
+    assert response["chart"] is None
+
+
 def test_max_three_attempts_on_sql_errors_then_error() -> None:
     def select(_sql: str) -> QueryResult:
         raise RuntimeError("permission denied for table commandes")

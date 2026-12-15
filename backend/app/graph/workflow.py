@@ -46,7 +46,7 @@ class Dependencies:
 
     llm_factory: Callable[[], LLMProvider] = get_llm
     catalog_provider: Callable[[], SchemaCatalog] = schema_cache.get
-    run_select: Callable[[str], connection.QueryResult] = field(default=lambda sql: connection.run_select(sql))
+    run_select: Callable[[str], connection.QueryResult] = field(default=lambda sql: connection.run_query(sql))
     run_scalar: Callable[[str], Any] = field(default=lambda sql: connection.run_scalar(sql))
 
 
@@ -121,6 +121,7 @@ def build_workflow(deps: Dependencies | None = None, checkpointer: Any | None = 
         rows = dataframe_to_records(df)
         return {"result_rows": rows, "columns": [str(c) for c in df.columns], "row_count": result.row_count,
                 "truncated": result.truncated, "dataframe_preview": rows[: settings.llm_preview_rows],
+                "affected_rows": result.affected_rows,
                 "validation": {"is_safe": True, "reasons": []}, "feedback": None,
                 "error": None, "progress": _progress(state, "execute_sql")}
 
@@ -176,6 +177,10 @@ def build_workflow(deps: Dependencies | None = None, checkpointer: Any | None = 
 
     # ------------------------------------------------------------ Analysis Agent
     def analyze(state: AgentState) -> dict[str, Any]:
+        affected = state.get("affected_rows")
+        if affected is not None:  # instruction d'écriture : pas de données à analyser
+            text = f"Opération effectuée : {affected} ligne(s) concernée(s)."
+            return {"analysis_text": text, "progress": _progress(state, "analyze")}
         df = records_to_dataframe(state["result_rows"], state["columns"])
         text = analysis_agent.write_explanation(
             state["question"], state.get("sql_explanation", ""), df, state.get("dataframe_preview", []),

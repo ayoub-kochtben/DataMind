@@ -1,7 +1,7 @@
 # DataMind AI
 
 Posez vos questions à votre base PostgreSQL **en français**, sans écrire de SQL.
-DataMind AI comprend la question, lit le schéma, génère une requête SQL, l'exécute directement (sans étape de validation) avec un rôle en lecture seule, contrôle la qualité des données, puis répond avec une explication simple, un graphique interactif et un tableau exportable.
+DataMind AI comprend la question, lit le schéma, génère une requête SQL, l'exécute directement (sans étape de validation, écriture autorisée), contrôle la qualité des données, puis répond avec une explication simple, un graphique interactif et un tableau exportable.
 
 ![Flux](https://img.shields.io/badge/LangGraph-multi--agents-4f46e5) ![Python](https://img.shields.io/badge/Python-3.11%2B-blue) ![Angular](https://img.shields.io/badge/Angular-21-red)
 
@@ -55,7 +55,7 @@ Question ─► Schema Agent ─► contrôle d'ambiguïté ──(ambiguë)─�
                                    ▼                                     ▼
                               SQL Agent ◄──(erreur SQL, 3 essais max)──────────┐
                                    ▼                                           │
-                    Exécution (rôle lecture seule, READ ONLY, timeout) ────────┘
+                    Exécution (rôle datamind_writer, timeout) ─────────────────┘
                                    ▼
                    Contrôles qualité ──(anomalie bloquante)──► pause : question à l'utilisateur
                                    ▼
@@ -81,8 +81,8 @@ Question ─► Schema Agent ─► contrôle d'ambiguïté ──(ambiguë)─�
 
 ### Sécurité
 
-1. Rôle PostgreSQL `datamind_readonly` : `GRANT SELECT` uniquement, `default_transaction_read_only = on`.
-2. Chaque session et transaction en `READ ONLY`, `statement_timeout` (15 s par défaut).
+1. Exécution des requêtes générées avec le rôle `datamind_writer` (`ALLOW_WRITES=true`, défaut) : lecture, `INSERT/UPDATE/DELETE/TRUNCATE`, création de tables — **pas superutilisateur** (pas d'accès aux fichiers du serveur ni suppression des tables existantes, qui appartiennent à l'administrateur). Avec `ALLOW_WRITES=false`, l'exécution repasse sur le rôle `datamind_readonly` (`GRANT SELECT` uniquement).
+2. Les requêtes de contrôle (qualité des données, schéma) restent en lecture seule (`datamind_readonly`, transaction `READ ONLY`) ; `statement_timeout` de 15 s pour tous les rôles.
 3. Limite de lignes (`SQL_MAX_ROWS`) et aperçu limité envoyé au LLM (`LLM_PREVIEW_ROWS`).
 4. Aucun secret dans le dépôt : `.env` (ignoré par git) + `.env.example`.
 5. Anti-injection de prompt : données de la base délimitées, nettoyées et explicitement traitées comme des données.
@@ -90,7 +90,7 @@ Question ─► Schema Agent ─► contrôle d'ambiguïté ──(ambiguë)─�
 7. CORS restreint (`CORS_ORIGINS`) ; en Docker l'interface appelle l'API en même origine via nginx.
 8. Colonnes sensibles (`SENSITIVE_COLUMNS`, ex. `email,telephone`) : masquées dans le schéma et dans les résultats.
 
-> Sans Validation Agent, toute requête générée est envoyée à PostgreSQL. Les écritures restent impossibles grâce au rôle en lecture seule et aux transactions `READ ONLY` (points 1 et 2).
+> ⚠️ Sans Validation Agent et avec `ALLOW_WRITES=true`, toute instruction générée est exécutée et **validée immédiatement (COMMIT)** : une demande de modification ou de suppression agit réellement sur les données. Le prompt du SQL Agent lui demande de n'écrire que sur demande explicite. Le mode `mock` ne génère que des lectures.
 
 ---
 

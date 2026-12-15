@@ -24,6 +24,11 @@ class Settings(BaseSettings):
     readonly_user: str = "datamind_readonly"
     readonly_password: str = ""
 
+    # Exécution des requêtes générées avec un rôle autorisé à écrire (INSERT, UPDATE, DELETE, DDL).
+    allow_writes: bool = True
+    writer_user: str = "datamind_writer"
+    writer_password: str = ""
+
     llm_provider: str = "mock"
     llm_model: str = "claude-opus-5-5"
     llm_effort: str = "medium"
@@ -47,6 +52,11 @@ class Settings(BaseSettings):
     def readonly_database_url(self) -> str:
         """URL du rôle en lecture seule utilisé par l'application."""
         return self._url(self.readonly_user, self.readonly_password)
+
+    @property
+    def writer_database_url(self) -> str:
+        """URL du rôle autorisé à écrire."""
+        return self._url(self.writer_user, self.writer_password)
 
     @property
     def admin_database_url(self) -> str:

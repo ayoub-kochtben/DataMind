@@ -8,6 +8,7 @@
     * 6 commandes dupliquées (même client, date, montant, statut) ;
     * quelques villes manquantes (NULL).
 - Rôle PostgreSQL en lecture seule `datamind_readonly` (GRANT SELECT uniquement).
+- Rôle `datamind_writer` (lecture + écriture, non superutilisateur) utilisé quand ALLOW_WRITES=true.
 
 Usage :
     python -m scripts.seed_demo_data            # crée si absent, sinon ne fait rien
@@ -351,6 +352,34 @@ def create_readonly_role(cur: psycopg.Cursor[Any], db_name: str, role: str, pass
         cur.execute(statement)
 
 
+def create_writer_role(cur: psycopg.Cursor[Any], db_name: str, role: str, password: str,
+                       readonly_role: str, timeout_ms: int) -> None:
+    """Crée (ou met à jour) le rôle d'écriture : lecture, INSERT/UPDATE/DELETE/TRUNCATE, création de tables.
+
+    Ce rôle n'est pas superutilisateur : pas d'accès aux fichiers du serveur ni aux autres bases.
+    """
+    cur.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (role,))
+    verb = "ALTER" if cur.fetchone() else "CREATE"
+    cur.execute(sql.SQL(verb + " ROLE {} WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD {}").format(
+        sql.Identifier(role), sql.Literal(password)))
+    ident, reader = sql.Identifier(role), sql.Identifier(readonly_role)
+    statements: list[sql.SQL | sql.Composed] = [
+        sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(sql.Identifier(db_name), ident),
+        sql.SQL("GRANT USAGE, CREATE ON SCHEMA public TO {}").format(ident),
+        sql.SQL("GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES ON ALL TABLES IN SCHEMA public "
+                "TO {}").format(ident),
+        sql.SQL("GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO {}").format(ident),
+        sql.SQL("ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE, "
+                "REFERENCES ON TABLES TO {}").format(ident),
+        # Les tables créées par le rôle d'écriture restent lisibles par le rôle en lecture seule.
+        sql.SQL("ALTER DEFAULT PRIVILEGES FOR ROLE {} IN SCHEMA public GRANT SELECT ON TABLES TO {}").format(
+            ident, reader),
+        sql.SQL("ALTER ROLE {} SET statement_timeout = {}").format(ident, sql.Literal(timeout_ms)),
+    ]
+    for statement in statements:
+        cur.execute(statement)
+
+
 def wait_for_db(dsn: str, attempts: int = 30) -> None:
     for i in range(attempts):
         try:
@@ -394,6 +423,10 @@ def main(argv: list[str] | None = None) -> int:
             )
         create_readonly_role(cur, settings.postgres_db, settings.readonly_user,
                              settings.readonly_password, settings.sql_statement_timeout_ms)
+        if settings.writer_password:
+            create_writer_role(cur, settings.postgres_db, settings.writer_user, settings.writer_password,
+                               settings.readonly_user, settings.sql_statement_timeout_ms)
+            logger.info("Rôle d'écriture '%s' prêt.", settings.writer_user)
         conn.commit()
     logger.info("Rôle en lecture seule '%s' prêt.", settings.readonly_user)
     return 0

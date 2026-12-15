@@ -36,6 +36,16 @@ def test_readonly_role_has_no_write_privilege() -> None:
     assert run_scalar("SHOW transaction_read_only") == "on"
 
 
+def test_writer_role_can_write_but_is_not_superuser() -> None:
+    from app.db.connection import run_query
+
+    writer = get_settings().writer_user
+    assert run_scalar(f"SELECT has_table_privilege('{writer}', 'commandes', 'DELETE')") is True
+    assert run_scalar(f"SELECT rolsuper FROM pg_roles WHERE rolname = '{writer}'") is False
+    result = run_query("UPDATE produits SET stock = stock WHERE id = -1")  # aucune ligne réellement modifiée
+    assert result.affected_rows == 0 and result.dataframe.empty
+
+
 def test_statement_timeout_is_enforced() -> None:
     engine = build_engine(get_settings().readonly_database_url, statement_timeout_ms=200)
     with pytest.raises(DBAPIError):
