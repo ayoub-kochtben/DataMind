@@ -4,7 +4,6 @@
 
 DataMind turns a natural-language question into a SQL query, runs it, checks the data for problems, and answers with a short explanation, an interactive chart and a table. A built-in table editor lets you add, edit and delete rows from the browser.
 
-> 🇫🇷 Version française : [README.fr.md](README.fr.md)
 
 | Chat with a chart | Single-value answer |
 |---|---|
