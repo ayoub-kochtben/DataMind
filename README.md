@@ -92,15 +92,6 @@ To add another provider, implement `LLMProvider` in `backend/app/services/llm.py
 
 Open a table in the **Database tables** panel and click **Browse & edit rows**. You get a paginated, searchable grid with **Add row**, edit (✎) and delete (🗑, with confirmation). Inputs adapt to the column type (number, date, yes/no, text); the primary key is assigned automatically; sensitive columns stay masked (`•••` keeps the stored value); deleting a row that other rows depend on is refused with a clear message.
 
-## Security — please read
-
-DataMind runs the SQL written by the AI **as is**: there is **no validation step**, and writes are enabled by default.
-
-- `ALLOW_WRITES=true` (default): generated statements and the table editor use the `datamind_writer` role (read, insert, update, delete, create tables; **not** a superuser). A request such as "delete cancelled orders" really deletes data, and each statement is committed immediately.
-- `ALLOW_WRITES=false`: everything runs with `datamind_readonly` (`SELECT` only, read-only transactions) and the editor becomes read-only.
-- The AI is instructed to write only when you explicitly ask for a change, but a small local model can make mistakes. **Do not point DataMind at a database you cannot afford to modify.**
-- Always on: statement timeout (15 s), row limit (1,000), sensitive columns (`SENSITIVE_COLUMNS`, default `email,telephone`) masked in results and the editor, only a preview of the data sent to the AI, database content treated as data rather than instructions (prompt-injection hardening), audit log of every executed statement, CORS restricted to `CORS_ORIGINS`, no secrets in the repository (`.env` is git-ignored).
-- An optional SQL validator based on `sqlglot` exists in `backend/app/agents/validation_agent.py` (tested, currently not wired into the graph).
 
 ## API
 
@@ -169,8 +160,4 @@ npx ng lint && npx ng build
 
 `clients` (350), `categories`, `produits` (50), `commandes` (~4,500 over 18 months), `lignes_commande` (~9,600), `paiements`. Table and column names are in French. Deliberate anomalies: 12 negative quantities, one month without any order, 6 duplicated orders, a few missing cities.
 
-## Known limitations
 
-- Conversations and LangGraph checkpoints are kept in memory and lost when the backend restarts (a PostgreSQL checkpointer could replace them).
-- The local model is slower and less accurate than Claude, and may occasionally ignore an instruction.
-- Mock mode only understands the demo questions.
